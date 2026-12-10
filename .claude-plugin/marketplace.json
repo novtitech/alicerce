@@ -3,21 +3,21 @@
   "owner": { "name": "Novti", "url": "https://novti.com.br" },
   "metadata": {
     "description": "Regras, agentes, skills, hooks e automações de QA/CI agnósticos de stack para engenharia assistida por agentes.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "plugins": [
     {
       "name": "alicerce",
       "source": "./plugins/alicerce",
       "description": "Núcleo: 16 agentes, skills de orquestração, revisão, QA, design e governança, hooks de proteção e o gate único.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "development"
     },
     {
       "name": "alicerce-dominios",
       "source": "./plugins/alicerce-dominios",
       "description": "Opcional: privacidade, multitenancy, domínio regulado, integrações externas, e IA no produto.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "development"
     }
   ]
