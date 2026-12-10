@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   seguranca:
-    uses: novtitech/alicerce/.github/workflows/reutilizavel-seguranca.yml@v0.1.0 # fixe por SHA ao adotar
+    uses: novtitech/alicerce/.github/workflows/reutilizavel-seguranca.yml@__ALICERCE_SHA__ # preenchido pelo instalador; atualize com alicerce.py atualizar
     permissions:
       contents: read
       pull-requests: write

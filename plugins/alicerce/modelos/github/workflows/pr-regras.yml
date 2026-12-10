@@ -8,7 +8,7 @@ permissions: {}
 
 jobs:
   regras:
-    uses: novtitech/alicerce/.github/workflows/reutilizavel-pr-regras.yml@v0.1.0 # fixe por SHA ao adotar
+    uses: novtitech/alicerce/.github/workflows/reutilizavel-pr-regras.yml@__ALICERCE_SHA__ # preenchido pelo instalador; atualize com alicerce.py atualizar
     permissions:
       pull-requests: read
     with:

@@ -4,6 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+### Segurança
+
+- Revisão por IA no CI: modo de permissão `default` (no `auto`, padrão da `claude-code-action`, a allowlist não é barreira), token do job sem escrita, ambiente dos subprocessos limpo, leitura restrita ao workspace, comentário só com o relatório, pack e ferramenta fora do workspace e sem hooks, configuração do projeto lida da base. `versao_alicerce` passa a exigir SHA.
+- Modelos de workflow citam o alicerce por SHA, preenchido pelo instalador (`--sha` ou HEAD do clone do pack).
+- `settings.json` do modelo: marketplace fixado por SHA, confirmação para editar `alicerce.toml` e `.alicerce/`, mais caminhos de segredo negados, `git --output`, `git diff --no-index`, `git blame --contents` e `rg --pre` negados.
+- Dependabot com `cooldown` de 7 dias.
+
 ### Adicionado
 
 - Skills de design no núcleo, para web, mobile e desktop: `revisando-acessibilidade` (WCAG 2.2 AA), `escrevendo-microcopy` (glossário do produto) e `cuidando-do-sistema-de-design` (tokens e catraca de valores soltos).

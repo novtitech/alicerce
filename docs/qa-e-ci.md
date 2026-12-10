@@ -103,12 +103,15 @@ flowchart LR
     R -- 1 comentário --> PR[(PR)]
 ```
 
-- O job com a chave **não executa código do PR** (allowlist sem comandos de build ou teste). Testes rodam no `qualidade.yml`, sem segredo.
+- O job com a chave **não executa código do PR**: allowlist sem build, teste, `git` ou `python`, e **modo de permissão `default`**, sem o qual a allowlist não é lista fechada. Ferramenta, agentes e skills vêm do pack fixado por SHA, fora do workspace; `alicerce.toml` e `.alicerce/` vêm da base. Testes rodam no `qualidade.yml`, sem segredo.
+- O agente não alcança segredos: ambiente dos subprocessos limpo, leitura restrita ao workspace, comentário só com o arquivo do relatório.
+- O token é o do job (`github_token`), sem escrita no código.
 - Só PRs de branches do próprio repositório; forks não recebem segredos.
 - Assistente `@claude` só para OWNER, MEMBER ou COLLABORATOR, sobre a branch padrão, e só comenta.
 - `concurrency` por PR e `--max-turns` limitam o custo.
 - Sem a chave, os jobs terminam sem fazer nada.
-- Agentes e skills vêm de uma versão fixada do alicerce, não de `main`.
+- Agentes e skills vêm de um SHA do alicerce (tags podem ser movidas).
+- Cada garantia tem mecanismo e teste: ver [ADR 0005](decisoes/0005-ia-no-ci-sem-segredo-junto-de-codigo.md).
 
 ## Proteção de branch
 

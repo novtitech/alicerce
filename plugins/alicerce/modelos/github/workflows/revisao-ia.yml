@@ -5,7 +5,7 @@ name: revisão por IA
 on:
   pull_request:
     types: [opened, ready_for_review, reopened, synchronize]
-  issue_comment: # zizmor: ignore[dangerous-triggers] o job só atende membros e não executa código do PR
+  issue_comment: # zizmor: ignore[dangerous-triggers] só membros; token do job sem escrita no código; lista fechada de ferramentas
     types: [created]
   pull_request_review_comment:
     types: [created]
@@ -14,16 +14,15 @@ permissions: {}
 
 jobs:
   ia:
-    uses: novtitech/alicerce/.github/workflows/reutilizavel-revisao-ia.yml@v0.1.0 # fixe por SHA ao adotar
+    uses: novtitech/alicerce/.github/workflows/reutilizavel-revisao-ia.yml@__ALICERCE_SHA__ # preenchido pelo instalador; atualize com alicerce.py atualizar
     permissions:
       contents: read
       pull-requests: write
       issues: write
       checks: read
       actions: read
-      id-token: write
     with:
-      versao_alicerce: v0.1.0
+      versao_alicerce: __ALICERCE_SHA__
       max_turns: 60
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

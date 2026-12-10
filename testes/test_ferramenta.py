@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -139,6 +139,29 @@ class Instalacao(unittest.TestCase):
             alicerce.main(["atualizar", "--destino", str(destino), "--perfil", "python"])
         self.assertEqual(editado.read_text(), "minha versão\n")
         self.assertNotEqual((destino / ".claude/rules/alicerce-seguranca.md").read_text(), "versão instalada antiga\n")
+
+    def test_modelos_saem_fixados_por_sha(self):
+        sha = "0123456789abcdef0123456789abcdef01234567"
+        destino = Path(tempfile.mkdtemp())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(alicerce.main(["instalar", "--destino", str(destino), "--perfil", "generico",
+                                            "--github", "--sha", sha]), 0)
+        for rel in [".github/workflows/qualidade.yml", ".github/workflows/revisao-ia.yml",
+                    ".github/workflows/pr-regras.yml", ".github/workflows/seguranca.yml",
+                    ".claude/settings.json"]:
+            texto = (destino / rel).read_text()
+            self.assertNotIn("__ALICERCE_SHA__", texto, rel)
+            self.assertIn(sha, texto, rel)
+        self.assertNotIn("@v0.", (destino / ".github/workflows/revisao-ia.yml").read_text())
+        # Lock guarda o hash do conteúdo instalado: reinstalar com o mesmo SHA não muda nada.
+        saida = io.StringIO()
+        with redirect_stdout(saida):
+            alicerce.main(["atualizar", "--destino", str(destino), "--perfil", "generico", "--github", "--sha", sha])
+        self.assertIn("0 atualizado(s), 0 preservado(s)", saida.getvalue())
+
+    def test_sha_invalido_e_recusado(self):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(alicerce.main(["instalar", "--destino", tempfile.mkdtemp(), "--sha", "v0.1.0"]), 2)
 
     def test_todos_os_perfis_tem_config_valida(self):
         import tomllib
