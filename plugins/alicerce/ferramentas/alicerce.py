@@ -39,6 +39,7 @@ VERSAO = "0.1.0"
 ARQUIVO_CONFIG = "alicerce.toml"
 DIR_ESTADO = Path(".alicerce") / "estado"
 ARQUIVO_CARIMBO = DIR_ESTADO / "verificacao.json"
+ARQUIVO_SESSAO = DIR_ESTADO / "sessao.json"
 ARQUIVO_LOCK = Path(".alicerce") / "lock.json"
 MARCADOR_ESCAPE = "alicerce-ok"
 
@@ -356,8 +357,9 @@ def cmd_verificar(args) -> int:
                   file=sys.stderr)
         elif digital:
             (raiz / DIR_ESTADO).mkdir(parents=True, exist_ok=True)
+            head = (git(raiz, "rev-parse", "HEAD") or "").strip()
             (raiz / ARQUIVO_CARIMBO).write_text(json.dumps({
-                "impressao": digital, "quando": int(time.time()), "etapas": nomes,
+                "impressao": digital, "head": head, "quando": int(time.time()), "etapas": nomes,
             }, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.json:
         print(json.dumps({"ok": ok, "etapas": [r.__dict__ for r in resultados]}, ensure_ascii=False, indent=2))
@@ -370,21 +372,46 @@ def cmd_verificar(args) -> int:
     return 0 if ok else 1
 
 
+def _ler_json(caminho: Path) -> dict | None:
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+def registrar_sessao(raiz: Path) -> None:
+    """Guarda o HEAD do início da sessão: commit feito nela sem verificação não passa por 'limpo'."""
+    head = git(raiz, "rev-parse", "HEAD")
+    if head is None:
+        return
+    try:
+        (raiz / DIR_ESTADO).mkdir(parents=True, exist_ok=True)
+        (raiz / ARQUIVO_SESSAO).write_text(json.dumps({"head": head.strip(), "quando": int(time.time())}),
+                                           encoding="utf-8")
+    except OSError:
+        pass
+
+
 def estado_verificacao(raiz: Path) -> tuple[str, str]:
     """('limpo'|'valida'|'vencida'|'ausente'|'sem-git', explicação)."""
     if git(raiz, "rev-parse", "--git-dir") is None:
         return "sem-git", "não é um repositório git"
+    carimbo = raiz / ARQUIVO_CARIMBO
+    dados = _ler_json(carimbo) if carimbo.exists() else None
     mudancas = git(raiz, "status", "--porcelain", "-z", "--untracked-files=all")
     if mudancas is not None:
         entradas = [e[3:] for e in mudancas.split("\0") if len(e) > 3 and e[2] == " "]
         if not [n for n in entradas if not _eh_estado(n)]:
+            sessao = _ler_json(raiz / ARQUIVO_SESSAO) or {}
+            head = (git(raiz, "rev-parse", "HEAD") or "").strip()
+            inicio = sessao.get("head")
+            if isinstance(inicio, str) and inicio and head and inicio != head and (dados or {}).get("head") != head:
+                return "vencida", "houve commits nesta sessão sem verificação completa do HEAD atual"
             return "limpo", "árvore sem mudanças"
-    carimbo = raiz / ARQUIVO_CARIMBO
     if not carimbo.exists():
         return "ausente", "há mudanças e nenhuma verificação completa registrada"
-    try:
-        dados = json.loads(carimbo.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    if dados is None:
         return "ausente", "carimbo de verificação ilegível"
     if dados.get("impressao") == impressao_digital(raiz):
         return "valida", "a última verificação completa vale para a árvore atual"
