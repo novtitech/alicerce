@@ -989,7 +989,8 @@ def _gravar(alvo: Path, conteudo: bytes, modo: int | None = None) -> None:
     """Grava num temporário ao lado e troca: nunca escreve através de um link."""
     alvo.parent.mkdir(parents=True, exist_ok=True)
     tmp = alvo.with_name(f".{alvo.name}.alicerce-tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    # Só o dono: o git versiona apenas o bit de execução, e quem clona recebe as permissões do próprio umask.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(conteudo)
     if modo is not None:
@@ -1031,7 +1032,7 @@ def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, sim
             criados.append(rel)
         if not simular:
             executavel = rel.startswith(".alicerce/git-hooks/") or rel.endswith(".py")
-            _gravar(alvo, conteudo, 0o755 if executavel else None)
+            _gravar(alvo, conteudo, 0o700 if executavel else None)
             lock[rel] = novo_hash
     if not simular:
         if _caminho_seguro(destino, ARQUIVO_LOCK.as_posix()):
