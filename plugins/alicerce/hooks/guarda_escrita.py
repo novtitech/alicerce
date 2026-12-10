@@ -35,8 +35,8 @@ def main() -> None:
         if achados:
             linha, desc = achados[0]
             decidir_pre("deny", f"o texto novo de '{rel}' parece conter {desc} (linha {linha} do trecho). "
-                                f"Use variável de ambiente ou dado fictício. Falso positivo: marque a linha com "
-                                f"'{nucleo.MARCADOR_ESCAPE}'.")
+                                f"Use variável de ambiente ou dado fictício. Falso positivo: comente a linha com "
+                                f"'# {nucleo.MARCADOR_ESCAPE}: <motivo>' (ou // -- /* <!-- conforme a linguagem).")
     for padrao in cfg.get("padroes", []):
         if padrao.get("modo") != "bloqueio":
             continue

@@ -15,7 +15,9 @@ inputs:
     description: "Também varrer segredos no diff (true | false)"
     default: "true"
   base:
-    description: "Ref base para a varredura de segredos (ex.: origin/main). Vazio = diff contra HEAD."
+    description: >-
+      Ref base para a varredura de segredos (ex.: origin/main). Vazio = automático: a base do PR em
+      pull_request, o commit anterior (github.event.before) em push. Exige checkout com fetch-depth: 0.
     default: ""
 runs:
   using: composite
@@ -42,9 +44,22 @@ runs:
           python3 "$ferramenta" verificar --conjunto "$CONJUNTO" || status=1
         fi
         if [ "$SEGREDOS" = "true" ]; then
+          if [ -z "$BASE" ]; then
+            case "$GITHUB_EVENT_NAME" in
+              pull_request|pull_request_target|merge_group)
+                BASE="origin/${GITHUB_BASE_REF:-}" ;;
+              push)
+                antes=$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"])).get("before") or "")')
+                if [ -n "$antes" ] && [ "$antes" != "0000000000000000000000000000000000000000" ]; then
+                  BASE="$antes"
+                fi ;;
+            esac
+          fi
           if [ -n "$BASE" ]; then
+            # Base que não resolve é erro (exit 2), nunca "nenhum segredo".
             python3 "$ferramenta" segredos --base "$BASE" || status=1
           else
+            echo "::warning::sem base para a varredura de segredos (branch nova ou evento $GITHUB_EVENT_NAME): só mudanças não commitadas foram vistas."
             python3 "$ferramenta" segredos || status=1
           fi
         fi

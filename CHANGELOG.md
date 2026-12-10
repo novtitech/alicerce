@@ -10,6 +10,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - Modelos de workflow citam o alicerce por SHA, preenchido pelo instalador (`--sha` ou HEAD do clone do pack).
 - `settings.json` do modelo: marketplace fixado por SHA, confirmação para editar `alicerce.toml` e `.alicerce/`, mais caminhos de segredo negados, `git --output`, `git diff --no-index`, `git blame --contents` e `rg --pre` negados.
 - Dependabot com `cooldown` de 7 dias.
+- `alicerce.py segredos` e `rotear`: base que não existe é erro (exit 2), não "nenhum segredo"; base que começa com `-` é recusada; o diff é lido por hunk (uma linha `++ ` não cancela mais a varredura) e com o número real da linha; nomes não ASCII e arquivos novos não UTF-8 entram; mais formatos de segredo (`ASIA`, GitLab, npm, webhook do Slack, PGP, credencial em URL, `DB_PASSWORD=`, JSON e YAML); o escape `alicerce-ok` só vale como comentário.
+- Ação `verificar`: em push, a varredura de segredos compara com o commit anterior (antes via só o que não estava commitado).
+- Instalador não escreve através de links simbólicos e grava por arquivo temporário; `lock.json` ilegível para com mensagem.
+- `estado` não confunde `.alicerce/estado_x` com a pasta de estado; o carimbo não é gravado se a árvore mudou durante a verificação.
+- Configuração com tipo errado volta ao padrão com aviso (antes podia desligar a varredura ou derrubar o hook de escrita); glob inválido não derruba.
+- `validar-pack`: link para fora do repositório, link simbólico, arquivo não UTF-8 e `hooks.json` malformado viram erro do relatório.
+- `coletar.sh`: decide pelo código de saída do `gh` (antes "sem acesso" virava "sem proteção") e lê rulesets.
 
 ### Adicionado
 

@@ -72,7 +72,9 @@ decisao = "negar"   # ou "perguntar"
 | `ignorar` | globs fora da varredura |
 | `[[segredos.padroes]]` | `regex` e `descricao` extras (ex.: identificadores nacionais, chaves internas) |
 
-A tabela padrão cobre chaves AWS, GitHub, Slack, Stripe, Anthropic, Google, chaves `sk-`, chaves privadas PEM e atribuições literais de `secret/password/token/api_key`. Falso positivo: marque a linha com `alicerce-ok` e explique no PR.
+A tabela padrão cobre chaves AWS (`AKIA`/`ASIA`), tokens do GitHub, GitLab, npm e Slack (inclusive webhooks), Stripe, Anthropic, Google, chaves `sk-`, chaves privadas (PEM, OpenSSH, PGP), credenciais em URL e valores literais atribuídos a nomes como `DB_PASSWORD`, `client_secret`, `"api_key":` ou `token:`. Falso positivo: comente a linha com `# alicerce-ok: <motivo>` (ou `//`, `--`, `/*`, `<!--`, conforme a linguagem) e explique no PR; o marcador solto no meio de um valor não vale.
+
+Arquivos maiores que 5 MB e links simbólicos não são lidos; sem `--base`, a varredura vê só o que mudou em relação ao HEAD. Base que não existe (faltou `git fetch`) é erro, não "nenhum segredo".
 
 ## [[padroes]]
 
