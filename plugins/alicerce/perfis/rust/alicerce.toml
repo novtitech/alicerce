@@ -1,0 +1,83 @@
+# alicerce.toml: o contrato entre o seu projeto e o alicerce.
+# O alicerce não sabe nada da sua stack além do que está aqui. Perfil de origem: rust.
+# Referência completa: https://github.com/novtitech/alicerce/blob/main/docs/configuracao.md
+
+[projeto]
+nome = ""
+idioma = "pt-BR"
+branch_principal = "main"
+branches_protegidas = ["main", "master", "develop"]
+# App ou exemplo onde um achado pode ser reproduzido rodando (nível 5 de evidência)
+app_de_referencia = ""
+
+[etapas]
+# Gate único: o mesmo comando local, no pre-commit e no CI. Troque pelos scripts que o projeto já usa.
+formatar = "cargo fmt --all -- --check"
+lint = "cargo clippy --all-targets --locked -- -D warnings"
+tipos = "cargo check --all-targets --locked"
+testes = "cargo test --locked"
+seguranca = "cargo deny check"
+
+[portao]
+# rapido: segundos, roda no pre-commit. completo: o gate de "pronto" e do CI.
+rapido = ["formatar", "lint"]
+completo = ["formatar", "lint", "tipos", "testes", "seguranca"]
+# Ao terminar a sessão com mudanças não verificadas: desligado | avisar | exigir
+ao_parar = "avisar"
+
+[guardas]
+# negar | perguntar (perguntar rebaixa os bloqueios do guarda de Bash para confirmação)
+modo_bash = "negar"
+# Hosts em que ssh/scp pede confirmação
+hosts_producao = []
+
+[segredos]
+# Caminhos onde a varredura de segredos não olha (fixtures falsas devem usar o marcador alicerce-ok)
+ignorar = []
+
+[revisao]
+checklist = ".alicerce/revisao.md"
+sempre = ["revisor-codigo"]
+
+[[revisao.rotas]]
+arquivos = ["**/auth/**", "**/autenticacao/**", "**/security/**", "**/seguranca/**", "**/*permiss*", "**/*token*", "**/middleware*", "**/webhook*/**"]
+revisores = ["auditor-seguranca"]
+
+[[revisao.rotas]]
+arquivos = ["**/migrations/**", "**/migracoes/**", "**/*.sql", "**/schema.*"]
+revisores = ["auditor-seguranca", "guardiao-arquitetura"]
+
+[[revisao.rotas]]
+arquivos = [".github/**"]
+revisores = ["auditor-dependencias", "auditor-seguranca"]
+
+[[revisao.rotas]]
+arquivos = ["**/*.md", "docs/**"]
+exceto = ["CHANGELOG.md"]
+revisores = ["revisor-documentacao"]
+
+[[revisao.rotas]]
+arquivos = ["**/api/**", "**/public/**", "**/contracts/**", "**/contratos/**", "**/openapi*", "**/*.proto", "**/*.graphql"]
+revisores = ["guardiao-arquitetura"]
+
+[[revisao.rotas]]
+arquivos = ["**/Cargo.toml", "**/Cargo.lock", "deny.toml"]
+revisores = ["auditor-dependencias"]
+
+[[revisao.rotas]]
+arquivos = ["**/*.rs"]
+revisores = ["engenheiro-testes"]
+
+[formatadores]
+# Extensão -> comando rodado depois de cada edição do agente ({arquivo} é substituído)
+".rs" = "rustfmt --edition 2021 {arquivo}"
+
+# Padrões mecânicos do projeto. Acrescente só erros que já aconteceram duas vezes.
+# modo = "aviso" (contexto para o agente) | "bloqueio" (impede a escrita)
+[[padroes]]
+nome = "sem-unwrap-em-producao"
+arquivos = ["src/**/*.rs", "crates/*/src/**/*.rs"]
+exceto = ["**/tests/**"]
+regex = "\\.unwrap\\(\\)|\\.expect\\(\""
+mensagem = "propague o erro com ? e um tipo de erro; pânico alcançável por entrada externa derruba o processo."
+modo = "aviso"

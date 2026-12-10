@@ -1,0 +1,22 @@
+name: segurança
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions: {}
+
+jobs:
+  seguranca:
+    uses: novtitech/alicerce/.github/workflows/reutilizavel-seguranca.yml@v0.1.0 # fixe por SHA ao adotar
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+      actions: read
+    with:
+      linguagens_codeql: '["actions"]' # acrescente a da stack: "python", "javascript-typescript", "go", "java-kotlin", "ruby", "csharp", "rust"
+      severidade_dependencias: moderate

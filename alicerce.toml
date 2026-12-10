@@ -1,0 +1,39 @@
+# O alicerce usa o próprio alicerce.
+[projeto]
+nome = "alicerce"
+idioma = "pt-BR"
+branch_principal = "main"
+branches_protegidas = ["main"]
+app_de_referencia = "exemplos/projeto-python"
+
+[etapas]
+compilar = "python3 -m compileall -q plugins/alicerce/ferramentas plugins/alicerce/hooks testes"
+testes = "python3 -m unittest discover -s testes -t testes"
+pack-nucleo = "python3 plugins/alicerce/ferramentas/alicerce.py validar-pack --raiz plugins/alicerce"
+pack-dominios = "python3 plugins/alicerce/ferramentas/alicerce.py validar-pack --raiz plugins/alicerce-dominios --com plugins/alicerce"
+docs = "python3 plugins/alicerce/ferramentas/alicerce.py validar-pack --raiz docs"
+shell = "shellcheck plugins/alicerce/skills/auditando-colaboracao/scripts/coletar.sh plugins/alicerce/modelos/git-hooks/pre-commit plugins/alicerce/modelos/git-hooks/commit-msg"
+
+[portao]
+rapido = ["compilar", "pack-nucleo", "pack-dominios"]
+completo = ["compilar", "testes", "pack-nucleo", "pack-dominios", "docs", "shell"]
+ao_parar = "exigir"
+
+[formatadores]
+
+[revisao]
+checklist = "plugins/alicerce/perfis/python/revisao.md"
+sempre = ["revisor-codigo"]
+
+[[revisao.rotas]]
+arquivos = ["plugins/alicerce/hooks/**", "plugins/alicerce/ferramentas/**", ".github/**", "acoes/**"]
+revisores = ["auditor-seguranca", "engenheiro-testes"]
+
+[[revisao.rotas]]
+arquivos = ["plugins/*/agents/**", "plugins/*/skills/**", "plugins/alicerce/referencias/**", "plugins/alicerce/regras/**"]
+revisores = ["guardiao-arquitetura", "revisor-documentacao"]
+
+[[revisao.rotas]]
+arquivos = ["**/*.md"]
+exceto = ["CHANGELOG.md"]
+revisores = ["revisor-documentacao"]

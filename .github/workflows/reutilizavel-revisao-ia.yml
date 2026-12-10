@@ -1,0 +1,145 @@
+# Revisão de PR por IA (skill revisando-pr) e assistente @claude, como workflow reutilizável.
+#
+# Modelo de segurança:
+# - O job com ANTHROPIC_API_KEY não executa código do PR: só lê o diff e usa gh. Testes e
+#   build rodam no workflow de qualidade, sem segredo; a revisão lê o resultado (gh pr checks).
+# - Só roda para PRs de branches do próprio repositório (forks não recebem segredos e o conteúdo
+#   deles poderia tentar injetar instruções no agente).
+# - O assistente só responde a OWNER, MEMBER ou COLLABORATOR, sobre a branch padrão, e só comenta.
+# - Sem a chave, os jobs terminam sem fazer nada.
+name: alicerce · revisão por IA
+
+on:
+  workflow_call:
+    inputs:
+      versao_alicerce:
+        description: "Tag ou SHA do alicerce cujos agentes e skills serão usados"
+        type: string
+        default: v0.1.0
+      repositorio_alicerce:
+        type: string
+        default: novtitech/alicerce
+      max_turns:
+        type: number
+        default: 60
+      ferramentas_extras:
+        description: "Ferramentas extras para a allowlist (separadas por vírgula), ex.: Bash(npm run lint *)"
+        type: string
+        default: ""
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions: {}
+
+jobs:
+  revisao:
+    name: Revisão por IA
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: alicerce-revisao-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      checks: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Verifica a chave da API
+        id: chave
+        env:
+          CHAVE: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$CHAVE" ]; then
+            echo "::notice::ANTHROPIC_API_KEY não configurada: revisão por IA desligada."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.chave.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: steps.chave.outputs.ok == 'true'
+        name: Busca o pack do alicerce
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repositorio_alicerce }}
+          ref: ${{ inputs.versao_alicerce }}
+          path: .alicerce-pack
+          persist-credentials: false
+
+      - if: steps.chave.outputs.ok == 'true'
+        name: Disponibiliza agentes, skills e referências (sem sobrescrever os do projeto)
+        run: |
+          set -euo pipefail
+          pack=.alicerce-pack/plugins/alicerce
+          mkdir -p .claude/agents .claude/skills .alicerce/referencias
+          cp -rn "$pack"/agents/. .claude/agents/
+          cp -rn "$pack"/skills/. .claude/skills/
+          cp -n "$pack"/referencias/*.md .alicerce/referencias/
+          [ -f .alicerce/alicerce.py ] || cp "$pack/ferramentas/alicerce.py" .alicerce/alicerce.py
+
+      - if: steps.chave.outputs.ok == 'true'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1
+        env:
+          EXTRAS: ${{ inputs.ferramentas_extras }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Use a skill revisando-pr para revisar o PR #${{ github.event.pull_request.number }} do repositório ${{ github.repository }}.
+            Você está no CI: não execute código do projeto. Para a verificação executável, leia `gh pr checks`.
+            Ao final, publique o relatório consolidado como UM comentário com
+            `gh pr comment ${{ github.event.pull_request.number }} --body-file relatorio-revisao.md`.
+            Não aprove, não solicite mudanças formalmente e não faça merge.
+          claude_args: >-
+            --max-turns ${{ inputs.max_turns }}
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Write(relatorio-revisao.md),Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr checks *),Bash(gh pr comment *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git blame *),Bash(python3 .alicerce/alicerce.py rotear *)${{ inputs.ferramentas_extras != '' && format(',{0}', inputs.ferramentas_extras) || '' }}"
+
+  assistente:
+    name: Assistente (@claude)
+    # zizmor: ignore[dangerous-triggers] mitigado: só membros, checkout da branch padrão, só comenta.
+    if: >-
+      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+      contains(github.event.comment.body, '@claude') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: alicerce-assistente-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    steps:
+      - name: Verifica a chave da API
+        id: chave
+        env:
+          CHAVE: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$CHAVE" ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.chave.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - if: steps.chave.outputs.ok == 'true'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: >-
+            --max-turns 30
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr checks *),Bash(gh issue view *),Bash(git log *),Bash(git diff *)"

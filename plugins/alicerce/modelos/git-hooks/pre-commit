@@ -1,0 +1,4 @@
+#!/bin/sh
+# Portão rápido (segundos): só impede commitar com formatação/lint quebrados.
+# Um gancho lento vira --no-verify no terceiro dia; o gate completo roda antes do PR e no CI.
+exec python3 "$(git rev-parse --show-toplevel)/.alicerce/alicerce.py" verificar --conjunto rapido

@@ -1,0 +1,6 @@
+# Mudanças em mecanismos de imposição e CI pedem um mantenedor.
+*                         @novtitech/mantenedores
+/plugins/alicerce/hooks/  @novtitech/mantenedores
+/plugins/alicerce/ferramentas/ @novtitech/mantenedores
+/.github/                 @novtitech/mantenedores
+/acoes/                   @novtitech/mantenedores

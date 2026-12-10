@@ -1,0 +1,91 @@
+# alicerce.toml: o contrato entre o seu projeto e o alicerce.
+# O alicerce não sabe nada da sua stack além do que está aqui. Perfil de origem: node-ts.
+# Referência completa: https://github.com/novtitech/alicerce/blob/main/docs/configuracao.md
+
+[projeto]
+nome = ""
+idioma = "pt-BR"
+branch_principal = "main"
+branches_protegidas = ["main", "master", "develop"]
+# App ou exemplo onde um achado pode ser reproduzido rodando (nível 5 de evidência)
+app_de_referencia = ""
+
+[etapas]
+# Gate único: o mesmo comando local, no pre-commit e no CI. Troque pelos scripts que o projeto já usa.
+formatar = "npx --no-install prettier --check ."
+lint = "npx --no-install eslint . --max-warnings=0"
+tipos = "npx --no-install tsc --noEmit"
+testes = "npm test --silent"
+seguranca = "npm audit --omit=dev --audit-level=high"
+
+[portao]
+# rapido: segundos, roda no pre-commit. completo: o gate de "pronto" e do CI.
+rapido = ["formatar", "lint"]
+completo = ["formatar", "lint", "tipos", "testes", "seguranca"]
+# Ao terminar a sessão com mudanças não verificadas: desligado | avisar | exigir
+ao_parar = "avisar"
+
+[guardas]
+# negar | perguntar (perguntar rebaixa os bloqueios do guarda de Bash para confirmação)
+modo_bash = "negar"
+# Hosts em que ssh/scp pede confirmação
+hosts_producao = []
+
+[segredos]
+# Caminhos onde a varredura de segredos não olha (fixtures falsas devem usar o marcador alicerce-ok)
+ignorar = []
+
+[revisao]
+checklist = ".alicerce/revisao.md"
+sempre = ["revisor-codigo"]
+
+[[revisao.rotas]]
+arquivos = ["**/auth/**", "**/autenticacao/**", "**/security/**", "**/seguranca/**", "**/*permiss*", "**/*token*", "**/middleware*", "**/webhook*/**"]
+revisores = ["auditor-seguranca"]
+
+[[revisao.rotas]]
+arquivos = ["**/migrations/**", "**/migracoes/**", "**/*.sql", "**/schema.*"]
+revisores = ["auditor-seguranca", "guardiao-arquitetura"]
+
+[[revisao.rotas]]
+arquivos = [".github/**"]
+revisores = ["auditor-dependencias", "auditor-seguranca"]
+
+[[revisao.rotas]]
+arquivos = ["**/*.md", "docs/**"]
+exceto = ["CHANGELOG.md"]
+revisores = ["revisor-documentacao"]
+
+[[revisao.rotas]]
+arquivos = ["**/api/**", "**/public/**", "**/contracts/**", "**/contratos/**", "**/openapi*", "**/*.proto", "**/*.graphql"]
+revisores = ["guardiao-arquitetura"]
+
+[[revisao.rotas]]
+arquivos = ["**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock", "**/bun.lock"]
+revisores = ["auditor-dependencias"]
+
+[[revisao.rotas]]
+arquivos = ["**/*.{ts,tsx,js,jsx}"]
+revisores = ["engenheiro-testes"]
+
+[formatadores]
+# Extensão -> comando rodado depois de cada edição do agente ({arquivo} é substituído)
+".ts" = "npx --no-install prettier --write {arquivo}"
+".tsx" = "npx --no-install prettier --write {arquivo}"
+".js" = "npx --no-install prettier --write {arquivo}"
+
+# Padrões mecânicos do projeto. Acrescente só erros que já aconteceram duas vezes.
+# modo = "aviso" (contexto para o agente) | "bloqueio" (impede a escrita)
+[[padroes]]
+nome = "sem-any"
+arquivos = ["src/**/*.{ts,tsx}"]
+regex = ":\\s*any\\b|as\\s+any\\b"
+mensagem = "use unknown e valide; any desliga o typechecker."
+modo = "aviso"
+
+[[padroes]]
+nome = "sem-eval"
+arquivos = ["src/**/*.{ts,tsx,js}"]
+regex = "\\beval\\(|new Function\\("
+mensagem = "executar texto como código é injeção esperando para acontecer."
+modo = "bloqueio"

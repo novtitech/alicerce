@@ -1,0 +1,10 @@
+# Governança exige revisão de quem mantém o projeto. Use um time, não uma pessoa só.
+*                       @OWNER/mantenedores
+/.claude/               @OWNER/mantenedores
+/.alicerce/             @OWNER/mantenedores
+/.github/               @OWNER/mantenedores
+/AGENTS.md              @OWNER/mantenedores
+/CLAUDE.md              @OWNER/mantenedores
+/alicerce.toml          @OWNER/mantenedores
+/docs/governanca/       @OWNER/mantenedores
+/docs/decisoes/         @OWNER/mantenedores

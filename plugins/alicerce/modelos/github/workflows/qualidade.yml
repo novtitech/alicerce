@@ -1,0 +1,38 @@
+# Gate único: o mesmo `alicerce.py verificar` da máquina local, mais a varredura de segredos.
+# Este é o check exigido pela proteção de branch. Renomear o job exige atualizar a proteção.
+name: qualidade
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualidade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --- Prepare a toolchain da sua stack aqui (exemplos) -------------------------------
+      # Python:  actions/setup-python + pip install -e ".[dev]" (ou uv sync --locked)
+      # Node:    actions/setup-node + npm ci
+      # Rust:    toolchain estável + cache
+      # Go:      actions/setup-go
+      # -----------------------------------------------------------------------------------
+
+      - uses: novtitech/alicerce/acoes/verificar@v0.1.0 # fixe por SHA ao adotar
+        with:
+          conjunto: completo
+          base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}

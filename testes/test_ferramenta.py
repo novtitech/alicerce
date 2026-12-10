@@ -1,0 +1,164 @@
+"""Testes da ferramenta alicerce.py (gate, roteamento, segredos, validação, instalação)."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "plugins" / "alicerce" / "ferramentas"))
+
+import alicerce  # noqa: E402
+
+from test_hooks import CHAVE_AWS, repo_temporario  # noqa: E402
+
+FERRAMENTA = RAIZ / "plugins" / "alicerce" / "ferramentas" / "alicerce.py"
+
+
+def cli(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(cwd))
+    return subprocess.run([sys.executable, str(FERRAMENTA), *args], cwd=cwd, env=env, capture_output=True, text=True)
+
+
+class Globs(unittest.TestCase):
+    def test_globs(self):
+        casos = [
+            ("src/a.py", "src/**/*.py", True), ("src/x/y/a.py", "src/**/*.py", True),
+            ("a.py", "**/*.py", True), ("src/a.ts", "src/**/*.py", False),
+            ("app/x.tsx", "**/*.{ts,tsx}", True), (".env", ".env", True), ("cfg/.env.prod", "**/.env.*", True),
+            ("./src/a.py", "src/*.py", True), ("src/sub/a.py", "src/*.py", False),
+        ]
+        for caminho, padrao, esperado in casos:
+            self.assertEqual(alicerce.casa_glob(caminho, padrao), esperado, (caminho, padrao))
+
+
+class Gate(unittest.TestCase):
+    def test_acumula_falhas_e_nao_para_na_primeira(self):
+        repo = repo_temporario(config='[etapas]\na = "false"\nb = "true"\n')
+        r = cli("verificar", "--json", cwd=repo)
+        dados = json.loads(r.stdout)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual([e["ok"] for e in dados["etapas"]], [False, True])
+
+    def test_sem_etapas_nao_finge_verde(self):
+        repo = repo_temporario(config="[projeto]\nnome='x'\n")
+        self.assertEqual(cli("verificar", cwd=repo).returncode, 2)
+
+    def test_etapa_citada_sem_comando_falha(self):
+        repo = repo_temporario(config='[etapas]\na = "true"\n[portao]\ncompleto = ["a", "fantasma"]\n')
+        self.assertEqual(cli("verificar", cwd=repo).returncode, 1)
+
+    def test_conjunto_rapido_nao_grava_carimbo(self):
+        repo = repo_temporario(config='[etapas]\na = "true"\n[portao]\nrapido = ["a"]\n')
+        (repo / "x").write_text("1")
+        cli("verificar", "--conjunto", "rapido", cwd=repo)
+        self.assertFalse((repo / ".alicerce/estado/verificacao.json").exists())
+
+
+class Roteamento(unittest.TestCase):
+    def test_rotas(self):
+        cfg = alicerce._mesclar(alicerce.PADRAO, {"revisao": {"sempre": ["revisor-codigo"], "rotas": [
+            {"arquivos": ["**/auth/**", "**/*.sql"], "revisores": ["auditor-seguranca"]},
+            {"arquivos": ["**/package.json", "**/*.lock"], "revisores": ["auditor-dependencias"]},
+            {"arquivos": ["**/*.md"], "exceto": ["CHANGELOG.md"], "revisores": ["revisor-documentacao"]},
+        ]}})
+        r = alicerce.rotear(cfg, ["src/auth/login.ts", "package.json", "CHANGELOG.md"])
+        self.assertEqual(r["auditor-seguranca"], ["src/auth/login.ts"])
+        self.assertEqual(r["auditor-dependencias"], ["package.json"])
+        self.assertNotIn("revisor-documentacao", r)
+        self.assertEqual(len(r["revisor-codigo"]), 3)
+        self.assertEqual(alicerce.rotear(cfg, []), {})
+
+
+class Segredos(unittest.TestCase):
+    def test_diff_com_segredo_falha_e_escape_passa(self):
+        repo = repo_temporario()
+        (repo / "a.py").write_text(f'K = "{CHAVE_AWS}"\n')
+        self.assertEqual(cli("segredos", cwd=repo).returncode, 1)
+        (repo / "a.py").write_text(f'K = "{CHAVE_AWS}"  # alicerce-ok: fixture\n')
+        self.assertEqual(cli("segredos", cwd=repo).returncode, 0)
+
+    def test_padrao_extra_do_projeto(self):
+        repo = repo_temporario(config='[[segredos.padroes]]\nregex = "INTERNO-[0-9]{6}"\ndescricao = "id interno"\n')
+        (repo / "b.txt").write_text("INTERNO-123456\n")
+        r = cli("segredos", cwd=repo)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("id interno", r.stdout)
+
+
+class ValidarPack(unittest.TestCase):
+    def test_os_packs_deste_repositorio_sao_validos(self):
+        nucleo = RAIZ / "plugins" / "alicerce"
+        dominios = RAIZ / "plugins" / "alicerce-dominios"
+        for pack, externos in ((nucleo, set()), (dominios, alicerce._nomes_de(nucleo))):
+            rel = alicerce.validar_pack(pack, externos)
+            self.assertEqual(rel.erros, [], f"{pack.name}: {rel.erros}")
+
+    def test_detecta_problemas_comuns(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "skills" / "boa").mkdir(parents=True)
+        (d / "skills" / "boa" / "SKILL.md").write_text("---\nname: outra\ndescription: x\n---\ncorpo\n")
+        (d / "agents").mkdir()
+        (d / "agents" / "a.md").write_text("Linha antes\n---\nname: a\n---\n")
+        (d / "regras").mkdir()
+        (d / "regras" / "r.md").write_text("---\napplyTo: '**'\n---\n[x](nao-existe.md)\n")
+        rel = alicerce.validar_pack(d)
+        texto = "\n".join(rel.erros)
+        self.assertIn("difere da pasta", texto)
+        self.assertIn("fora da linha 1", texto)
+        self.assertIn("applyTo", texto)
+        self.assertIn("link quebrado", texto)
+
+
+class Instalacao(unittest.TestCase):
+    def test_instala_preserva_editado_e_atualiza_o_resto(self):
+        destino = Path(tempfile.mkdtemp())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(alicerce.main(["instalar", "--destino", str(destino), "--perfil", "python", "--github"]), 0)
+        for esperado in ["alicerce.toml", "CLAUDE.md", "AGENTS.md", ".claude/settings.json",
+                         ".claude/rules/alicerce-00-invariantes.md", ".alicerce/alicerce.py",
+                         ".alicerce/referencias/formato-de-achados.md", ".alicerce/lock.json",
+                         ".github/pull_request_template.md", "docs/governanca/imposicao.md"]:
+            self.assertTrue((destino / esperado).exists(), esperado)
+        self.assertIn(".alicerce/estado/", (destino / ".gitignore").read_text())
+        editado = destino / ".claude/rules/alicerce-testes.md"
+        editado.write_text("minha versão\n")
+        lock = json.loads((destino / ".alicerce/lock.json").read_text())
+        lock[".claude/rules/alicerce-seguranca.md"] = "hash-antigo-qualquer"
+        (destino / ".alicerce/lock.json").write_text(json.dumps(lock))
+        (destino / ".claude/rules/alicerce-seguranca.md").write_text("versão instalada antiga\n")
+        lock[".claude/rules/alicerce-seguranca.md"] = alicerce._hash(destino / ".claude/rules/alicerce-seguranca.md")
+        (destino / ".alicerce/lock.json").write_text(json.dumps(lock))
+        with redirect_stdout(io.StringIO()):
+            alicerce.main(["atualizar", "--destino", str(destino), "--perfil", "python"])
+        self.assertEqual(editado.read_text(), "minha versão\n")
+        self.assertNotEqual((destino / ".claude/rules/alicerce-seguranca.md").read_text(), "versão instalada antiga\n")
+
+    def test_todos_os_perfis_tem_config_valida(self):
+        import tomllib
+        for perfil in (RAIZ / "plugins" / "alicerce" / "perfis").iterdir():
+            dados = tomllib.loads((perfil / "alicerce.toml").read_text(encoding="utf-8"))
+            self.assertTrue(dados.get("etapas"), perfil.name)
+            for conjunto in ("rapido", "completo"):
+                for etapa in dados.get("portao", {}).get(conjunto, []):
+                    self.assertIn(etapa, dados["etapas"], f"{perfil.name}: {conjunto} cita {etapa}")
+            self.assertTrue((perfil / "revisao.md").exists(), perfil.name)
+
+
+class ExemploIntegrado(unittest.TestCase):
+    def test_gate_do_exemplo_fica_verde(self):
+        exemplo = RAIZ / "exemplos" / "projeto-python"
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(exemplo))
+        r = subprocess.run([sys.executable, str(FERRAMENTA), "verificar", "--etapas", "testes,tipos-basicos"],
+                           cwd=exemplo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

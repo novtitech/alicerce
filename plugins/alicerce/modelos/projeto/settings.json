@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "alicerce": { "source": { "source": "github", "repo": "novtitech/alicerce" } }
+  },
+  "enabledPlugins": {
+    "alicerce@alicerce": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(python3 .alicerce/alicerce.py verificar *)",
+      "Bash(python3 .alicerce/alicerce.py estado *)",
+      "Bash(python3 .alicerce/alicerce.py rotear *)",
+      "Bash(python3 .alicerce/alicerce.py segredos *)",
+      "Bash(python3 .alicerce/alicerce.py doutor *)",
+      "Bash(python3 .alicerce/alicerce.py validar-pack *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git blame *)",
+      "Bash(git branch --show-current)",
+      "Bash(git worktree list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh issue view *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(rg *)",
+      "Bash(ls *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh release *)",
+      "Bash(npm install *)",
+      "Bash(pnpm add *)",
+      "Bash(pip install *)",
+      "Bash(uv add *)",
+      "Bash(cargo add *)",
+      "Bash(go get *)",
+      "Bash(docker compose down *)",
+      "Bash(git config *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/id_rsa*)",
+      "Edit(./.env)",
+      "Edit(./**/.env)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh auth token *)",
+      "Bash(gh secret *)",
+      "Bash(printenv *)"
+    ]
+  }
+}

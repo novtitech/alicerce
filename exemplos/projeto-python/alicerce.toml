@@ -1,0 +1,44 @@
+# Exemplo de adoção do alicerce num projeto Python sem dependências externas.
+[projeto]
+nome = "loja-exemplo"
+idioma = "pt-BR"
+branch_principal = "main"
+branches_protegidas = ["main"]
+
+[etapas]
+tipos-basicos = "python3 -m compileall -q src"
+testes = "python3 -m unittest discover -s tests -t ."
+# Ferramentas reais de um projeto Python (ruff, mypy, pip-audit) entram aqui quando instaladas:
+# formatar = "ruff format --check ."
+# lint = "ruff check ."
+
+[portao]
+rapido = ["tipos-basicos"]
+completo = ["tipos-basicos", "testes"]
+ao_parar = "exigir"
+
+[revisao]
+checklist = ".alicerce/revisao.md"
+sempre = ["revisor-codigo"]
+
+[[revisao.rotas]]
+arquivos = ["src/loja/autorizacao.py", "src/loja/api.py"]
+revisores = ["auditor-seguranca", "guardiao-servidor"]
+
+[[revisao.rotas]]
+arquivos = ["tests/**"]
+revisores = ["engenheiro-testes"]
+
+[[padroes]]
+nome = "total-vem-do-servidor"
+arquivos = ["src/loja/api.py"]
+regex = "dados\\[[\"']total[\"']\\]"
+mensagem = "o cliente envia itens e quantidades; o total é recalculado no servidor (regra servidor-impoe-regras)."
+modo = "bloqueio"
+
+[[padroes]]
+nome = "sem-print"
+arquivos = ["src/**/*.py"]
+regex = "^\\s*print\\("
+mensagem = "use logging.getLogger(__name__)."
+modo = "aviso"

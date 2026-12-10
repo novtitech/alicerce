@@ -1,0 +1,8 @@
+.alicerce/estado/
+**/.alicerce/estado/
+__pycache__/
+*.pyc
+.alicerce-pack/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.DS_Store

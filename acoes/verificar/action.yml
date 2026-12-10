@@ -1,0 +1,51 @@
+name: alicerce-verificar
+description: Roda o gate único do alicerce (etapas do alicerce.toml) e a varredura de segredos nas linhas acrescentadas.
+author: alicerce
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  conjunto:
+    description: "rapido | completo"
+    default: completo
+  etapas:
+    description: "Lista de etapas separadas por vírgula (sobrepõe o conjunto)"
+    default: ""
+  segredos:
+    description: "Também varrer segredos no diff (true | false)"
+    default: "true"
+  base:
+    description: "Ref base para a varredura de segredos (ex.: origin/main). Vazio = diff contra HEAD."
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Gate do alicerce
+      shell: bash
+      env:
+        CONJUNTO: ${{ inputs.conjunto }}
+        ETAPAS: ${{ inputs.etapas }}
+        SEGREDOS: ${{ inputs.segredos }}
+        BASE: ${{ inputs.base }}
+      run: |
+        set -uo pipefail
+        ferramenta=".alicerce/alicerce.py"
+        if [ ! -f "$ferramenta" ]; then
+          ferramenta="$GITHUB_ACTION_PATH/../../plugins/alicerce/ferramentas/alicerce.py"
+          echo "::notice::.alicerce/alicerce.py não versionado no projeto; usando a cópia da ação."
+        fi
+        python3 "$ferramenta" doutor || echo "::warning::alicerce doutor encontrou problemas (veja acima)."
+        status=0
+        if [ -n "$ETAPAS" ]; then
+          python3 "$ferramenta" verificar --etapas "$ETAPAS" || status=1
+        else
+          python3 "$ferramenta" verificar --conjunto "$CONJUNTO" || status=1
+        fi
+        if [ "$SEGREDOS" = "true" ]; then
+          if [ -n "$BASE" ]; then
+            python3 "$ferramenta" segredos --base "$BASE" || status=1
+          else
+            python3 "$ferramenta" segredos || status=1
+          fi
+        fi
+        exit "$status"

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Confere Conventional Commits na primeira linha da mensagem.
+primeira=$(head -n1 "$1")
+case "$primeira" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
+esac
+if ! printf '%s' "$primeira" | grep -Eq '^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/,-]+\))?!?: [^A-Z].+[^.]$'; then
+  echo "Mensagem fora de Conventional Commits: '$primeira'" >&2
+  echo "Formato: <tipo>(<escopo>): <resumo no imperativo, minúsculo, sem ponto>" >&2
+  echo "Exemplo: feat(pedidos): calcula frete por região" >&2
+  exit 1
+fi

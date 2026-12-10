@@ -1,0 +1,76 @@
+# Segurança: revisão de dependências (PR), CodeQL e zizmor (auditoria dos workflows).
+name: alicerce · segurança
+
+on:
+  workflow_call:
+    inputs:
+      linguagens_codeql:
+        description: 'JSON com as linguagens do CodeQL, ex.: ["actions","python"]'
+        type: string
+        default: '["actions"]'
+      severidade_dependencias:
+        type: string
+        default: moderate
+      build_mode:
+        description: "none (padrão) | autobuild. Go e C/C++ precisam de autobuild."
+        type: string
+        default: none
+      licencas_permitidas:
+        description: "Lista SPDX separada por vírgula (vazio = não checar licenças)"
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  dependencias:
+    name: Revisão de dependências
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: ${{ inputs.severidade_dependencias }}
+          allow-licenses: ${{ inputs.licencas_permitidas }}
+          comment-summary-in-pr: on-failure
+
+  codeql:
+    name: CodeQL (${{ matrix.linguagem }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        linguagem: ${{ fromJSON(inputs.linguagens_codeql) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.linguagem }}
+          build-mode: ${{ inputs.build_mode }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2

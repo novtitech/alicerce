@@ -1,0 +1,22 @@
+name: Bug
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Vulnerabilidade de segurança não é aqui:** siga o SECURITY.md (canal privado)."
+  - type: textarea
+    id: aconteceu
+    attributes: { label: O que aconteceu, description: "E o que você esperava que acontecesse." }
+    validations: { required: true }
+  - type: textarea
+    id: reproducao
+    attributes: { label: Como reproduzir, description: "Passos mínimos, a partir de um estado conhecido." }
+    validations: { required: true }
+  - type: textarea
+    id: saida
+    attributes: { label: Saída e código de erro, render: text }
+  - type: textarea
+    id: ambiente
+    attributes: { label: Ambiente, description: "Versão, sistema, navegador, configuração relevante." }
+    validations: { required: true }

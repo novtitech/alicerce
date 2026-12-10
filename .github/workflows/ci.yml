@@ -1,0 +1,75 @@
+# CI do próprio alicerce: o mesmo gate que roda localmente (alicerce.toml da raiz),
+# usando a ação composta deste repositório.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [ubuntu-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Identidade git para os testes
+        run: |
+          git config --global user.email "ci@exemplo.invalid"
+          git config --global user.name "CI"
+          git config --global init.defaultBranch main
+      - uses: ./acoes/verificar
+        with:
+          conjunto: completo
+          base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+
+  exemplo:
+    name: Exemplo integrado
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Gate do projeto de exemplo
+        working-directory: exemplos/projeto-python
+        env:
+          CLAUDE_PROJECT_DIR: ${{ github.workspace }}/exemplos/projeto-python
+        run: python3 ../../plugins/alicerce/ferramentas/alicerce.py verificar --etapas tipos-basicos,testes
+
+  regras-pr:
+    name: Regras de PR
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/reutilizavel-pr-regras.yml
+    permissions:
+      pull-requests: read
+
+  seguranca:
+    name: Segurança
+    uses: ./.github/workflows/reutilizavel-seguranca.yml
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+      actions: read
+    with:
+      linguagens_codeql: '["actions","python"]'

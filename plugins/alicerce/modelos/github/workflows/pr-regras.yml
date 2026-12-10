@@ -1,0 +1,16 @@
+name: regras de PR
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+jobs:
+  regras:
+    uses: novtitech/alicerce/.github/workflows/reutilizavel-pr-regras.yml@v0.1.0 # fixe por SHA ao adotar
+    permissions:
+      pull-requests: read
+    with:
+      branch_principal: main
+      exige_release_para_principal: false

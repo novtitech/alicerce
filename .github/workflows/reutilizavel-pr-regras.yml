@@ -1,0 +1,66 @@
+# Regras de PR: título em Conventional Commits e origem da branch.
+name: alicerce · regras de PR
+
+on:
+  workflow_call:
+    inputs:
+      branch_principal:
+        type: string
+        default: main
+      exige_release_para_principal:
+        description: "true quando o projeto usa branch de integração e a principal só recebe release/* e hotfix/*"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  titulo:
+    name: Título do PR
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+          requireScope: false
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            O resumo "{subject}" deve começar com minúscula. Exemplo: "feat(pedidos): calcula frete por região".
+
+  origem:
+    name: Origem da branch
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Confere a origem
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          PRINCIPAL: ${{ inputs.branch_principal }}
+          EXIGE_RELEASE: ${{ inputs.exige_release_para_principal }}
+        run: |
+          set -eu
+          if [ "$BASE_REF" = "$PRINCIPAL" ] && [ "$EXIGE_RELEASE" = "true" ]; then
+            case "$HEAD_REF" in
+              release/*|hotfix/*) ;;
+              *) echo "::error::PR para '$PRINCIPAL' só de release/* ou hotfix/* (veio de '$HEAD_REF')."; exit 1 ;;
+            esac
+          fi
+          case "$HEAD_REF" in
+            feat/*|fix/*|docs/*|refactor/*|perf/*|test/*|build/*|ci/*|chore/*|release/*|hotfix/*|dependabot/*|renovate/*) ;;
+            *) echo "::warning::Prefixo de branch fora do padrão: '$HEAD_REF'." ;;
+          esac

@@ -1,0 +1,21 @@
+name: Funcionalidade
+description: Propor uma melhoria ou capacidade nova
+labels: [melhoria]
+body:
+  - type: textarea
+    id: problema
+    attributes: { label: Problema, description: "Que dor isto resolve, e para quem?" }
+    validations: { required: true }
+  - type: textarea
+    id: proposta
+    attributes: { label: Proposta }
+    validations: { required: true }
+  - type: textarea
+    id: alternativas
+    attributes: { label: Alternativas consideradas }
+  - type: checkboxes
+    id: contrato
+    attributes:
+      label: Impacto
+      options:
+        - label: Muda contrato público (API, configuração, formato) e precisa de spec ou ADR
