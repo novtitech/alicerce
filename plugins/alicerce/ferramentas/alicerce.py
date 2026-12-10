@@ -35,7 +35,7 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
     tomllib = None
 
-VERSAO = "0.1.0"
+VERSAO = "0.2.0"
 ARQUIVO_CONFIG = "alicerce.toml"
 DIR_ESTADO = Path(".alicerce") / "estado"
 ARQUIVO_CARIMBO = DIR_ESTADO / "verificacao.json"

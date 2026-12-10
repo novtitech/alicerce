@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-10
+
+### Ao atualizar
+
+- `versao_alicerce` do workflow de revisão por IA passa a exigir um SHA de 40 caracteres; tag ou branch é recusada. `alicerce.py atualizar` grava o SHA nos workflows do projeto.
+- `[formatadores]` roda sem shell: comando com pipe, `;`, `&&` ou `$VAR` precisa virar script.
+- Fixar o marketplace por SHA (`ref` em `extraKnownMarketplaces`) exige Claude Code 2.1.324 ou mais novo.
+- Editar `alicerce.toml`, `.alicerce/` ou `.claude/settings*.json` passa a pedir confirmação.
+
 ### Segurança
 
 - Revisão por IA no CI: modo de permissão `default` (no `auto`, padrão da `claude-code-action`, a allowlist não é barreira), token do job sem escrita, ambiente dos subprocessos limpo, leitura restrita ao workspace, comentário só com o relatório, pack e ferramenta fora do workspace e sem hooks, configuração do projeto lida da base. `versao_alicerce` passa a exigir SHA.
@@ -27,14 +36,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 - Skills de design no núcleo, para web, mobile e desktop: `revisando-acessibilidade` (WCAG 2.2 AA), `escrevendo-microcopy` (glossário do produto) e `cuidando-do-sistema-de-design` (tokens e catraca de valores soltos).
 
+### Corrigido
+
+- Regras de PR: o título dos PRs do Dependabot não é mais recusado.
+- `doutor` não avisa sobre a branch quando roda no CI.
+
 ### Alterado
 
 - `[formatadores]` roda sem shell: comando com pipe, `;`, `&&` ou `$VAR` precisa virar script. Os perfis do pack não mudam.
+- Autoria do pack em `plugin.json`, no marketplace e no README.
+- O gate do próprio repositório pode ser disparado à mão (`workflow_dispatch`).
 - `conferindo-fidelidade-visual` passa do plugin `alicerce-dominios` para o núcleo e ganha captura por plataforma (navegador, golden, snapshot, emulador, janela).
 - A regra `interface-e-estado` carrega também em arquivos de interface mobile e desktop (`.dart`, `.swift`, `.kt`, `res/layout`, `.xaml`, `.qml` e pastas de telas).
 - O agente `designer-produto` aponta para as skills de design.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-10
 
 Primeira versão pública.
 
