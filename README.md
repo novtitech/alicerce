@@ -93,6 +93,7 @@ Catálogo completo com descrições: [docs/catalogo.md](docs/catalogo.md).
 | [Compatibilidade](docs/compatibilidade.md) | Cursor, Codex, Copilot e outras ferramentas |
 | [Origem](docs/origem.md) | de onde vieram as ideias e o que foi deixado de fora |
 | [Decisões](docs/decisoes/) | ADRs do próprio alicerce |
+| [Auditoria de segurança](docs/auditoria-seguranca-2026-12.md) | achados de 2026-12-10, o que foi corrigido e o que está pendente |
 | [Glossário](docs/glossario.md) | termos usados no pacote |
 
 Exemplo funcionando: [exemplos/projeto-python](exemplos/projeto-python/).
