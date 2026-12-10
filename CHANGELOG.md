@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Skills de design no núcleo, para web, mobile e desktop: `revisando-acessibilidade` (WCAG 2.2 AA), `escrevendo-microcopy` (glossário do produto) e `cuidando-do-sistema-de-design` (tokens e catraca de valores soltos).
+
+### Alterado
+
+- `conferindo-fidelidade-visual` passa do plugin `alicerce-dominios` para o núcleo e ganha captura por plataforma (navegador, golden, snapshot, emulador, janela).
+- A regra `interface-e-estado` carrega também em arquivos de interface mobile e desktop (`.dart`, `.swift`, `.kt`, `res/layout`, `.xaml`, `.qml` e pastas de telas).
+- O agente `designer-produto` aponta para as skills de design.
+
 ## [0.1.0]
 
 Primeira versão pública.

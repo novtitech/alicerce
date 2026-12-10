@@ -22,7 +22,7 @@ flowchart LR
     end
     subgraph Plugin alicerce
       A[16 agentes]
-      S[25 skills]
+      S[29 skills]
       H[hooks]
       F[alicerce.py<br/>gate · rotear · segredos]
     end
@@ -70,12 +70,13 @@ Requisitos: Python 3.11 ou mais novo (só biblioteca padrão) e git. `gh` para a
 | **Orquestração** | `orquestrando-feature`, `orquestrando-correcao`, `revisando-pr`, `auditando-seguranca`, `executando-autonomo`, `preparando-release` |
 | **Método** | `principios-de-engenharia`, `verificando-pronto`, `avaliando-impacto`, `reproduzindo-bug`, `corrigindo-recorrencia`, `implementando-funcionalidade`, `especificando`, `registrando-decisao`, `triando-issue`, `preparando-pr` |
 | **QA** | `planejando-testes`, `investigando-teste-instavel`, `escrevendo-teste-e2e` |
+| **Design** | `conferindo-fidelidade-visual`, `revisando-acessibilidade`, `escrevendo-microcopy`, `cuidando-do-sistema-de-design` (web, mobile e desktop) |
 | **Governança e CI** | `adotando-alicerce`, `configurando-ci`, `cuidando-da-governanca`, `criando-skill`, `aprendendo-com-a-sessao`, `auditando-colaboracao` |
 | **Regras** (13) | invariantes, git, segurança, testes, documentação, dependências, CI, servidor impõe regras, arquitetura, migrações, interface, operação, governança |
 | **Hooks** (5) | guarda de Bash, guarda de escrita (segredos antes de gravar), formatação e padrões pós-edição, contexto de início de sessão, portão de parada |
 | **Perfis** | `generico`, `python`, `node-ts`, `rust`, `go` |
 | **CI** | ação `verificar`; workflows reutilizáveis de revisão por IA, regras de PR e segurança; modelos de qualidade e Scorecard |
-| **Domínios** (plugin opcional `alicerce-dominios`) | privacidade, multitenancy, endpoints, integrações externas, domínio regulado, vigia regulatório, IA no produto, fidelidade visual |
+| **Domínios** (plugin opcional `alicerce-dominios`) | privacidade, multitenancy, endpoints, integrações externas, domínio regulado, vigia regulatório, IA no produto |
 
 Catálogo completo com descrições: [docs/catalogo.md](docs/catalogo.md).
 

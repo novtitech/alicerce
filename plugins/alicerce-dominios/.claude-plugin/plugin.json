@@ -1,7 +1,7 @@
 {
   "name": "alicerce-dominios",
   "version": "0.1.0",
-  "description": "Pacotes opcionais do alicerce para domínios recorrentes: privacidade, multitenancy, domínio regulado, integrações externas, IA no produto e fidelidade de design.",
+  "description": "Pacotes opcionais do alicerce para domínios recorrentes: privacidade, multitenancy, domínio regulado, integrações externas, e IA no produto.",
   "author": { "name": "Novti" },
   "homepage": "https://github.com/novtitech/alicerce",
   "repository": "https://github.com/novtitech/alicerce",

@@ -114,14 +114,14 @@ alicerce/
 │   ├── alicerce/
 │   │   ├── .claude-plugin/plugin.json
 │   │   ├── agents/            16 agentes
-│   │   ├── skills/            25 skills
+│   │   ├── skills/            29 skills
 │   │   ├── hooks/             hooks.json + 5 hooks em Python
 │   │   ├── ferramentas/       alicerce.py
 │   │   ├── referencias/       formato de achados, handoff, escada de imposição
 │   │   ├── regras/            13 regras agnósticas
 │   │   ├── modelos/           AGENTS.md, settings, governança, docs, git hooks, GitHub
 │   │   └── perfis/            generico, python, node-ts, rust, go
-│   └── alicerce-dominios/     4 agentes, 6 skills
+│   └── alicerce-dominios/     4 agentes, 5 skills
 ├── acoes/verificar/           ação composta do GitHub (gate único)
 ├── .github/workflows/         CI próprio + workflows reutilizáveis
 ├── exemplos/projeto-python/   projeto adotante, verificado no CI
