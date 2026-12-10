@@ -91,7 +91,7 @@ jobs:
           [ -f .alicerce/alicerce.py ] || cp "$pack/ferramentas/alicerce.py" .alicerce/alicerce.py
 
       - if: steps.chave.outputs.ok == 'true'
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         env:
           EXTRAS: ${{ inputs.ferramentas_extras }}
         with:
@@ -137,7 +137,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
       - if: steps.chave.outputs.ok == 'true'
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: >-
