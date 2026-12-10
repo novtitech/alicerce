@@ -201,3 +201,124 @@ class ExemploIntegrado(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def _commitar(repo: Path, msg: str = "c") -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", msg)
+
+
+class AuditoriaFerramenta(unittest.TestCase):
+    """Regressões dos achados da auditoria de segurança de 2026-12-10."""
+
+    def test_base_inexistente_e_erro_e_nao_nenhum_segredo(self):
+        repo = repo_temporario()
+        (repo / "cred.py").write_text(f'K = "{CHAVE_AWS}"\n')
+        _commitar(repo)
+        self.assertEqual(cli("segredos", "--base", "main", cwd=repo).returncode, 1)
+        r = cli("segredos", "--base", "origin/main", cwd=repo)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("não existe", r.stderr)
+        self.assertEqual(cli("rotear", "--base", "origin/main", cwd=repo).returncode, 2)
+
+    def test_base_com_opcao_nao_vira_argumento_do_git(self):
+        repo = repo_temporario()
+        alvo = repo / "escrito.txt"
+        for cmd in ("segredos", "rotear"):
+            r = cli(cmd, f"--base=--output={alvo}", cwd=repo)
+            self.assertEqual(r.returncode, 2, cmd)
+        self.assertFalse(alvo.exists())
+
+    def test_linha_que_comeca_com_mais_mais_nao_cancela_a_varredura(self):
+        repo = repo_temporario()
+        (repo / "app.py").write_text("x = 1\n")
+        _commitar(repo)
+        (repo / "app.py").write_text(f'x = 1\n++ qualquer\nk = "{CHAVE_AWS}"\n')
+        r = cli("segredos", cwd=repo)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("app.py:3:", r.stdout)  # número real da linha
+
+    def test_nome_nao_ascii_e_varrido_e_roteado(self):
+        repo = repo_temporario(config='[revisao]\nsempre = []\n[[revisao.rotas]]\narquivos = ["**/*.py"]\nrevisores = ["x"]\n')
+        _commitar(repo)
+        (repo / "configuração.py").write_text(f'K = "{CHAVE_AWS}"\n')
+        _git(repo, "add", "configuração.py")
+        self.assertEqual(cli("segredos", cwd=repo).returncode, 1)
+        dados = json.loads(cli("rotear", "--json", cwd=repo).stdout)
+        self.assertEqual(dados["revisores"], {"x": ["configuração.py"]})
+
+    def test_arquivo_novo_nao_utf8_e_varrido(self):
+        repo = repo_temporario()
+        (repo / "latin1.py").write_bytes(b"caf\xe9 = 1\nK = '" + CHAVE_AWS.encode() + b"'\n")
+        self.assertEqual(cli("segredos", cwd=repo).returncode, 1)
+
+    def test_escape_so_vale_como_comentario(self):
+        repo = repo_temporario()
+        (repo / "a.py").write_text(f'K = "{CHAVE_AWS}alicerce-ok"\n')
+        self.assertEqual(cli("segredos", cwd=repo).returncode, 1)
+
+    def test_formatos_comuns_de_segredo(self):
+        padroes = alicerce.padroes_segredo(alicerce._mesclar(alicerce.PADRAO, {}))
+        # Montados por concatenação para a própria varredura do repositório não acusá-los.
+        positivos = ['DB_PASS' + 'WORD="Sup3rSecretValue123"', '{"pass' + 'word": "abcdefgh12345678xyz"}',
+                     "api_" + "key: abcdefgh12345678xyzw", "-----BEGIN PGP PRIVATE" + " KEY BLOCK-----",
+                     "ASIA" + "ABCDEFGHIJKLMNOP", "postgres://app:" + "s3nh4forte@db:5432/x"]
+        negativos = ["secret_key = settings.SECRET_KEY_FROM_ENV", "password: ${{ secrets.DB }}",
+                     'api_key = os.environ["API_KEY"]', "postgres://app:${SENHA}@db/x"]
+        for linha in positivos:
+            self.assertTrue(alicerce.achar_segredos(linha, padroes), linha)
+        for linha in negativos:
+            self.assertFalse(alicerce.achar_segredos(linha, padroes), linha)
+
+    def test_config_de_tipo_errado_nao_desliga_a_varredura(self):
+        repo = repo_temporario(config='[segredos]\nignorar = "**"\npadroes = ["x"]\n')
+        (repo / "novo.py").write_text(f'K = "{CHAVE_AWS}"\n')
+        r = cli("segredos", cwd=repo)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_glob_invalido_nao_derruba(self):
+        self.assertFalse(alicerce.casa_glob("a.py", "[z-a]"))
+
+    def test_estado_nao_confunde_pastas_parecidas_com_a_de_estado(self):
+        repo = repo_temporario()
+        (repo / ".alicerce").mkdir()
+        (repo / ".alicerce" / "estado_hack.py").write_text("x = 1\n")
+        estado, _ = alicerce.estado_verificacao(repo)
+        self.assertNotEqual(estado, "limpo")
+
+    def test_instalador_nao_escreve_atraves_de_link(self):
+        destino = Path(tempfile.mkdtemp())
+        fora = Path(tempfile.mkdtemp())
+        (destino / "docs").symlink_to(fora, target_is_directory=True)
+        (destino / "CLAUDE.md").symlink_to(fora / "criado_fora.md")
+        saida = io.StringIO()
+        with redirect_stdout(saida):
+            alicerce.main(["instalar", "--destino", str(destino), "--perfil", "generico"])
+        self.assertEqual(list(fora.iterdir()), [])
+        self.assertIn("RECUSADOS", saida.getvalue())
+
+    def test_lock_ilegivel_para_com_mensagem(self):
+        destino = Path(tempfile.mkdtemp())
+        (destino / ".alicerce").mkdir()
+        (destino / ".alicerce" / "lock.json").write_text("{")
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(alicerce.main(["atualizar", "--destino", str(destino), "--perfil", "generico"]), 2)
+
+    def test_validar_pack_recusa_link_para_fora_do_repositorio(self):
+        pack = Path(tempfile.mkdtemp())
+        (pack / "skills" / "boa").mkdir(parents=True)
+        (pack / "skills" / "boa" / "SKILL.md").write_text(
+            "---\nname: boa\ndescription: Faz x. Use quando y.\n---\n[a](../../../../../../etc/passwd)\n")
+        rel = alicerce.validar_pack(pack)
+        self.assertTrue(any("sai do repositório" in e for e in rel.erros), rel.erros)
+
+    def test_validar_pack_nao_quebra_com_hooks_malformado(self):
+        pack = Path(tempfile.mkdtemp())
+        (pack / "hooks").mkdir()
+        (pack / "hooks" / "hooks.json").write_text('{"hooks": []}')
+        rel = alicerce.validar_pack(pack)
+        self.assertTrue(rel.erros)
