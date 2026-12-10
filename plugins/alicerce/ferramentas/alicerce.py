@@ -697,7 +697,8 @@ def cmd_doutor(args) -> int:
     else:
         b = branch_atual(raiz)
         print(f"Branch: {b or '(destacada)'}")
-        if b in cfg["projeto"]["branches_protegidas"]:
+        # No CI a branch protegida é o alvo normal (push na principal); o aviso é para quem edita.
+        if b in cfg["projeto"]["branches_protegidas"] and not os.environ.get("CI"):
             problemas.append(f"você está na branch protegida '{b}': crie uma branch de trabalho")
     if not cfg["etapas"]:
         problemas.append("[etapas] vazio: o gate não verifica nada")

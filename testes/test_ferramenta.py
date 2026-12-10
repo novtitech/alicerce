@@ -151,6 +151,22 @@ class Instalacao(unittest.TestCase):
             self.assertTrue((perfil / "revisao.md").exists(), perfil.name)
 
 
+class Doutor(unittest.TestCase):
+    def _doutor(self, projeto: Path, ci: bool) -> str:
+        env = {k: v for k, v in os.environ.items() if k != "CI"}
+        env["CLAUDE_PROJECT_DIR"] = str(projeto)
+        if ci:
+            env["CI"] = "true"
+        r = subprocess.run([sys.executable, str(FERRAMENTA), "doutor"], cwd=projeto, env=env,
+                           capture_output=True, text=True)
+        return r.stdout + r.stderr
+
+    def test_branch_protegida_avisa_localmente_e_nao_no_ci(self):
+        projeto = repo_temporario("main", '[etapas]\ntestes = "true"\n')
+        self.assertIn("branch protegida", self._doutor(projeto, ci=False))
+        self.assertNotIn("branch protegida", self._doutor(projeto, ci=True))
+
+
 class ExemploIntegrado(unittest.TestCase):
     def test_gate_do_exemplo_fica_verde(self):
         exemplo = RAIZ / "exemplos" / "projeto-python"
