@@ -6,7 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ## [0.2.0] - 2026-12-10
 
-Primeira versão pública. A tag `v0.1.0` marca um rascunho interno anterior à auditoria de segurança: use a 0.2.0.
+Primeira versão pública.
 
 ### Conteúdo
 
