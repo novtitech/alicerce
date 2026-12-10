@@ -1,6 +1,6 @@
 # Auditoria de segurança de 2026-12-10
 
-Auditoria de ponta a ponta feita antes da primeira versão pública. Todos os achados Altos e Médios corrigíveis no código saíram na [v0.2.0](../CHANGELOG.md); o que depende de configuração da organização está em [Pendências](#pendências).
+Auditoria de ponta a ponta feita antes da primeira versão pública. Os achados corrigíveis no código saíram na [v0.2.0](../CHANGELOG.md). As configurações do GitHub foram ajustadas no mesmo dia. Não há pendências.
 
 - **Escopo:** este repositório (hooks, ferramenta `alicerce.py`, ação `verificar`, workflows reutilizáveis e modelos), a `claude-code-action` no SHA fixado (v1.0.296), as configurações do repositório e as da organização no GitHub.
 - **Método:** skill [`auditando-seguranca`](../plugins/alicerce/skills/auditando-seguranca/SKILL.md).
@@ -36,7 +36,7 @@ Nenhum segredo vazou. Este repositório não tem secrets de Actions, e o `ci.yml
 | M2 | Referências do PR podiam virar instrução do revisor | corrigido em #4: `--plugin-dir` fora do workspace, sem hooks |
 | M3 | O exemplo de `ferramentas_extras` executava scripts do PR no job que tem a chave | mitigado em #4: exemplo removido e risco documentado na ADR 0005 |
 | M4 | Modelos citavam o alicerce por tag mutável; não havia ruleset de tags | corrigido em #4: modelos por SHA, mais o ruleset `proteger-tags` |
-| M5 | CODEOWNERS sem efeito: o time `@novtitech/mantenedores` não existe | **aberto**, ver [Pendências](#pendências) |
+| M5 | CODEOWNERS sem efeito: o time `@novtitech/mantenedores` não existe | corrigido: time criado com escrita no repositório; CODEOWNERS sem erros |
 | M6 | `settings.json` do modelo permitia `rg --pre`, `git --output` e `git diff --no-index` | corrigido em #4 |
 | M7 | Marketplace do modelo sem `ref`: hooks vinham sempre da `main` | corrigido em #4: `ref` com SHA |
 | M8 | Em push, a varredura de segredos não analisava nada | corrigido em #8: base é o commit anterior |
@@ -73,11 +73,11 @@ Abertos: três alertas zizmor `self-repository` no `ci.yml`, que sugerem a sinta
 | Ruleset de tags `v*` | não existia | `proteger-tags`: criar, mover e apagar só por administrador |
 | Merge commit e rebase | ligados | desligados (só squash) |
 | Apagar branch após o merge | desligado | ligado |
-| Time `@novtitech/mantenedores` | não existe | **pendente** |
-| 2FA obrigatório na organização | desligado | **pendente** |
-| Exigir SHA nas actions | desligado | **pendente** (todas já estão fixadas) |
-| Dependabot security updates | desligado | **pendente** |
-| Aprovação de workflows de fork | só no primeiro PR de quem nunca contribuiu | **pendente**: considerar para todos os contribuidores externos |
+| Time `@novtitech/mantenedores` | não existia | criado, com escrita no repositório |
+| 2FA obrigatório na organização | desligado | ligado |
+| Exigir SHA nas actions | desligado | ligado no repositório |
+| Dependabot security updates | desligado | ligado |
+| Aprovação de workflows de fork | só no primeiro PR de quem nunca contribuiu | exigida para todos os contribuidores externos |
 
 ## O que já estava correto
 
@@ -91,10 +91,4 @@ Abertos: três alertas zizmor `self-repository` no `ci.yml`, que sugerem a sinta
 
 ## Pendências
 
-São ações de administração da organização, sem mudança de código:
-
-1. Criar o time `@novtitech/mantenedores` com acesso de escrita, ou trocar o CODEOWNERS por usuários. Depois, exigir revisão de code owner no ruleset `proteger-main`, quando houver mais de um mantenedor.
-2. Exigir 2FA na organização.
-3. Exigir SHA nas actions (Settings → Actions → General).
-4. Ligar os Dependabot security updates.
-5. Exigir aprovação de workflows para todos os contribuidores externos.
+Nenhuma. Quando houver mais de um mantenedor, vale exigir revisão de code owner no ruleset `proteger-main`.

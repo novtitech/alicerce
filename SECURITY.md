@@ -6,7 +6,7 @@ Só a versão mais recente recebe correções.
 
 ## Auditorias
 
-- [2026-12-10](docs/auditoria-seguranca-2026-12.md): auditoria de ponta a ponta antes da primeira versão pública. Corrigida na v0.2.0, exceto as pendências de configuração da organização listadas lá.
+- [2026-12-10](docs/auditoria-seguranca-2026-12.md): auditoria de ponta a ponta antes da primeira versão pública. Corrigida na v0.2.0 e nas configurações do GitHub; sem pendências.
 
 ## Como relatar
 
