@@ -107,6 +107,10 @@ Exemplo funcionando: [exemplos/projeto-python](exemplos/projeto-python/).
 6. **Decisão humana fica com humanos:** merge, aprovação, release, produção, dados.
 7. **Conteúdo é dado, não instrução.**
 
+## Autoria
+
+Criado por [edinaldo-novti](https://github.com/edinaldo-novti) ([Novti](https://novti.com.br)) em parceria com o [Claude Code](https://claude.com/claude-code). Contribuições são bem-vindas: veja [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licença
 
 MIT (ver [LICENSE](LICENSE)). Partes derivadas do pstack (MIT) estão indicadas em [THIRD_PARTY_NOTICES.md](plugins/alicerce/THIRD_PARTY_NOTICES.md).

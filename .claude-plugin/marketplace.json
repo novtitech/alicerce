@@ -1,6 +1,6 @@
 {
   "name": "alicerce",
-  "owner": { "name": "Novti" },
+  "owner": { "name": "Novti", "url": "https://novti.com.br" },
   "metadata": {
     "description": "Regras, agentes, skills, hooks e automações de QA/CI agnósticos de stack para engenharia assistida por agentes.",
     "version": "0.1.0"
