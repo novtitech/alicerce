@@ -2,6 +2,8 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    cooldown:
+      default-days: 7
     schedule: { interval: monthly }
     commit-message: { prefix: ci }
     groups:
@@ -9,6 +11,7 @@ updates:
   # Acrescente o ecossistema da stack (npm, pip, cargo, gomod, maven, gradle, bundler, composer):
   # - package-ecosystem: npm
   #   directory: /
+  #   cooldown: { default-days: 7 }
   #   schedule: { interval: weekly }
   #   commit-message: { prefix: build }
   #   groups:

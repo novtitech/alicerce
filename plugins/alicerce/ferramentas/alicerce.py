@@ -736,6 +736,24 @@ def _hash(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()
 
 
+MARCADOR_SHA = b"__ALICERCE_SHA__"
+
+
+def sha_do_pack(informado: str | None = None) -> str | None:
+    """SHA de 40 caracteres do commit do pack: o informado, ou o HEAD do clone do pack."""
+    sha = informado or git(RAIZ_PACK, "rev-parse", "HEAD")
+    sha = (sha or "").strip()
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else None
+
+
+def _conteudo(origem: Path, sha: str | None) -> bytes:
+    """Conteúdo a instalar: modelos que citam o alicerce recebem o SHA (tags podem ser movidas)."""
+    dados = origem.read_bytes()
+    if sha and MARCADOR_SHA in dados:
+        dados = dados.replace(MARCADOR_SHA, sha.encode())
+    return dados
+
+
 def plano_de_instalacao(perfil: str, github: bool) -> list[tuple[Path, str]]:
     """(origem no pack, destino relativo no projeto)."""
     itens: list[tuple[Path, str]] = []
@@ -768,13 +786,17 @@ def plano_de_instalacao(perfil: str, github: bool) -> list[tuple[Path, str]]:
     return [(o, d) for o, d in itens if o.exists()]
 
 
-def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, simular: bool) -> int:
+def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, simular: bool,
+              sha: str | None = None) -> int:
     lock_arq = destino / ARQUIVO_LOCK
     lock = json.loads(lock_arq.read_text(encoding="utf-8")) if lock_arq.exists() else {}
-    criados, atualizados, preservados, iguais = [], [], [], []
+    criados, atualizados, preservados, iguais, sem_sha = [], [], [], [], []
     for origem, rel in itens:
         alvo = destino / rel
-        novo_hash = _hash(origem)
+        conteudo = _conteudo(origem, sha)
+        if MARCADOR_SHA in conteudo:
+            sem_sha.append(rel)
+        novo_hash = hashlib.sha256(conteudo).hexdigest()
         if alvo.exists():
             atual = _hash(alvo)
             if atual == novo_hash:
@@ -789,7 +811,7 @@ def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, sim
             criados.append(rel)
         if not simular:
             alvo.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(origem, alvo)
+            alvo.write_bytes(conteudo)
             if rel.startswith(".alicerce/git-hooks/") or rel.endswith(".py"):
                 alvo.chmod(0o755)
             lock[rel] = novo_hash
@@ -812,6 +834,11 @@ def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, sim
           f"{len(preservados)} preservado(s), {len(iguais)} sem mudança.")
     if preservados and not atualizar:
         print("Arquivos preservados não foram sobrescritos. Compare com o pack e mescle à mão o que fizer sentido.")
+    if sem_sha:
+        print("ATENÇÃO: não foi possível descobrir o SHA do pack (rode a partir de um clone git ou use --sha).\n"
+              "Substitua __ALICERCE_SHA__ pelo SHA de 40 caracteres do alicerce em:")
+        for r in sem_sha:
+            print(f"  - {r}")
     return 0
 
 
@@ -823,7 +850,11 @@ def cmd_instalar(args) -> int:
         return 2
     destino = Path(args.destino).resolve()
     itens = plano_de_instalacao(args.perfil, args.github)
-    codigo = _instalar(destino, itens, atualizar=args.comando == "atualizar", simular=args.simular)
+    sha = sha_do_pack(args.sha)
+    if args.sha and not sha:
+        print("--sha precisa ser um SHA de 40 caracteres hexadecimais.", file=sys.stderr)
+        return 2
+    codigo = _instalar(destino, itens, atualizar=args.comando == "atualizar", simular=args.simular, sha=sha)
     if not args.simular and args.comando == "instalar":
         print("\nPróximos passos:\n"
               "  1. Revise alicerce.toml (comandos das etapas) e rode: python3 .alicerce/alicerce.py doutor\n"
@@ -878,6 +909,7 @@ def main(argv: list[str] | None = None) -> int:
         i.add_argument("--perfil", default="generico")
         i.add_argument("--github", action="store_true", help="inclui workflows e modelos do GitHub")
         i.add_argument("--simular", action="store_true")
+        i.add_argument("--sha", help="SHA do alicerce a fixar nos workflows (padrão: HEAD do clone do pack)")
         i.set_defaults(func=cmd_instalar)
 
     args = p.parse_args(argv)

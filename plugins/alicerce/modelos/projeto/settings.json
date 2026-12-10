@@ -1,7 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "extraKnownMarketplaces": {
-    "alicerce": { "source": { "source": "github", "repo": "novtitech/alicerce" } }
+    "alicerce": {
+      "source": {
+        "source": "github",
+        "repo": "novtitech/alicerce",
+        "ref": "__ALICERCE_SHA__"
+      }
+    }
   },
   "enabledPlugins": {
     "alicerce@alicerce": true
@@ -43,7 +49,11 @@
       "Bash(cargo add *)",
       "Bash(go get *)",
       "Bash(docker compose down *)",
-      "Bash(git config *)"
+      "Bash(git config *)",
+      "Edit(./alicerce.toml)",
+      "Edit(./.alicerce/**)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.claude/settings.local.json)"
     ],
     "deny": [
       "Read(./.env)",
@@ -60,7 +70,30 @@
       "Bash(gh repo delete *)",
       "Bash(gh auth token *)",
       "Bash(gh secret *)",
-      "Bash(printenv *)"
+      "Bash(printenv *)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.*.local)",
+      "Read(./**/.env.production)",
+      "Read(./**/.env.staging)",
+      "Read(./**/.env.development)",
+      "Edit(./**/.env.local)",
+      "Edit(./**/.env.*.local)",
+      "Edit(./**/.env.production)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.netrc)",
+      "Read(~/.git-credentials)",
+      "Bash(git push *--force*)",
+      "Bash(git * --output*)",
+      "Bash(git diff --no-index *)",
+      "Bash(git blame --contents *)",
+      "Bash(rg *--pre*)",
+      "Bash(env)",
+      "Bash(export -p)",
+      "Bash(gh auth status *)"
     ]
   }
 }

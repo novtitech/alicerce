@@ -22,7 +22,7 @@ Adote em degraus. Cada nível entrega valor sozinho.
 /plugin install alicerce@alicerce
 ```
 
-Para o time inteiro, versione em `.claude/settings.json` (o modelo instalado já traz isso):
+Para o time inteiro, versione em `.claude/settings.json`. O modelo instalado já traz isso, com `"ref"` fixado no SHA do pack (exige Claude Code v2.1.324 ou mais novo; em versões anteriores, troque por uma tag protegida):
 
 ```json
 {
@@ -85,7 +85,7 @@ git config core.hooksPath .alicerce/git-hooks
 
 ### 6. CI
 
-Skill `configurando-ci`. Fixe as referências ao alicerce por SHA.
+Skill `configurando-ci`. O instalador já fixa as referências ao alicerce pelo SHA do pack usado (HEAD do clone, ou `--sha`); para mudar de versão, rode `atualizar` a partir do clone na nova versão.
 
 ## Atualizando
 

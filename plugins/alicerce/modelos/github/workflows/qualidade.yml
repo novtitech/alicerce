@@ -32,7 +32,7 @@ jobs:
       # Go:      actions/setup-go
       # -----------------------------------------------------------------------------------
 
-      - uses: novtitech/alicerce/acoes/verificar@v0.1.0 # fixe por SHA ao adotar
+      - uses: novtitech/alicerce/acoes/verificar@__ALICERCE_SHA__ # preenchido pelo instalador; atualize com alicerce.py atualizar
         with:
           conjunto: completo
           base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
