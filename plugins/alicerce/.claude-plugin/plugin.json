@@ -2,7 +2,7 @@
   "name": "alicerce",
   "version": "0.1.0",
   "description": "Regras, agentes, skills, hooks e gate único agnósticos de stack, com orquestração de agentes e automação de QA/CI.",
-  "author": { "name": "Novti" },
+  "author": { "name": "edinaldo-novti", "url": "https://novti.com.br" },
   "homepage": "https://github.com/novtitech/alicerce",
   "repository": "https://github.com/novtitech/alicerce",
   "license": "MIT",
