@@ -17,6 +17,8 @@ permissions: {}
 jobs:
   titulo:
     name: Título do PR
+    # O Dependabot escreve "Bump ..." com maiúscula e não tem como mudar; job pulado conta como aprovado.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
