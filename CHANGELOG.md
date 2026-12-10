@@ -10,6 +10,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 - Modelos de workflow citam o alicerce por SHA, preenchido pelo instalador (`--sha` ou HEAD do clone do pack).
 - `settings.json` do modelo: marketplace fixado por SHA, confirmação para editar `alicerce.toml` e `.alicerce/`, mais caminhos de segredo negados, `git --output`, `git diff --no-index`, `git blame --contents` e `rg --pre` negados.
 - Dependabot com `cooldown` de 7 dias.
+- `alicerce.py segredos` e `rotear`: base que não existe é erro (exit 2), não "nenhum segredo"; base que começa com `-` é recusada; o diff é lido por hunk (uma linha `++ ` não cancela mais a varredura) e com o número real da linha; nomes não ASCII e arquivos novos não UTF-8 entram; mais formatos de segredo (`ASIA`, GitLab, npm, webhook do Slack, PGP, credencial em URL, `DB_PASSWORD=`, JSON e YAML); o escape `alicerce-ok` só vale como comentário.
+- Ação `verificar`: em push, a varredura de segredos compara com o commit anterior (antes via só o que não estava commitado).
+- Instalador não escreve através de links simbólicos e grava por arquivo temporário; `lock.json` ilegível para com mensagem.
+- `estado` não confunde `.alicerce/estado_x` com a pasta de estado; o carimbo não é gravado se a árvore mudou durante a verificação.
+- Configuração com tipo errado volta ao padrão com aviso (antes podia desligar a varredura ou derrubar o hook de escrita); glob inválido não derruba.
+- `validar-pack`: link para fora do repositório, link simbólico, arquivo não UTF-8 e `hooks.json` malformado viram erro do relatório.
+- `coletar.sh`: decide pelo código de saída do `gh` (antes "sem acesso" virava "sem proteção") e lê rulesets.
+- Guarda de Bash reescrito: analisa cada comando simples depois de tirar invólucros (`sudo`, `env`, `timeout`, `xargs`, `nice`...) e entra em `bash -c`, `eval`, `$(...)`, crases, subshells, comando remoto do `ssh` e heredoc que alimenta shell, `ssh` ou cliente SQL; junta linhas continuadas com `\`. Passa a barrar escrita em segredo pelo shell (`echo >> .env`, `tee`, `cp`), leitura por outros meios (`python -c "open('.env')"`, globs, `~/.ssh`, `~/.aws`), despejo de ambiente (`export -p`), `git commit -n` agrupado, `core.hooksPath`, `HUSKY=0`/`SKIP=`, `push --all` e refspec com curinga, `gh -R ... pr merge`, `gh api -XDELETE` e `gh auth status -t`; `find -delete`, `shred` e `rm` via `xargs` pedem confirmação; pasta descartável é decidida pelo último componente e nunca por caminho absoluto; comando acima de 100 000 caracteres pede confirmação.
+- Guarda de escrita resolve link simbólico (um link para `.env` é barrado) e usa a mesma tabela de caminhos de segredo do guarda de Bash. Escrever em `alicerce.toml`, `.alicerce/` ou `.claude/settings*.json` pede confirmação, pela ferramenta de edição ou pelo shell. Arquivo terminado em `.example`, `.sample`, `.template`, `.dist` ou `.pub` não é segredo.
+- Formatador do pós-edição roda sem shell: nome de arquivo não vira comando, nem com `{arquivo}` entre aspas; arquivo fora do projeto ou link simbólico não é formatado.
+- Portão ao parar: commit feito na sessão sem verificação completa do HEAD atual não passa mais como "árvore limpa" (o carimbo registra o HEAD e o início da sessão também).
+- Hooks aceitam entrada com tipo inesperado sem quebrar.
 
 ### Adicionado
 
@@ -17,6 +29,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); 
 
 ### Alterado
 
+- `[formatadores]` roda sem shell: comando com pipe, `;`, `&&` ou `$VAR` precisa virar script. Os perfis do pack não mudam.
 - `conferindo-fidelidade-visual` passa do plugin `alicerce-dominios` para o núcleo e ganha captura por plataforma (navegador, golden, snapshot, emulador, janela).
 - A regra `interface-e-estado` carrega também em arquivos de interface mobile e desktop (`.dart`, `.swift`, `.kt`, `res/layout`, `.xaml`, `.qml` e pastas de telas).
 - O agente `designer-produto` aponta para as skills de design.

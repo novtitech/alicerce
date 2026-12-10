@@ -74,11 +74,11 @@ E duas tabelas são do projeto:
 
 | Hook | Evento | O que faz |
 |---|---|---|
-| `guarda_bash.py` | PreToolUse (Bash) | analisa **comandos**, não texto (shlex, heredoc ignorado, `bash -c` recursivo). Nega: push forçado, push/commit em branch protegida, `--no-verify`, leitura de segredos (`cat`, `grep`, `cp`, `source`, redirecionamento), `printenv`, `curl \| sh`, `gh pr merge`, `gh api -X DELETE`. Pergunta: `reset --hard`, `clean -f`, `checkout -- .`, `branch -D`, `rm -r` fora de pastas descartáveis, SQL destrutivo, volumes do Docker, hosts de produção |
-| `guarda_escrita.py` | PreToolUse (Edit/Write) | barra **antes de gravar**: caminhos protegidos, segredos no texto novo, `[[padroes]]` em modo bloqueio |
-| `pos_edicao.py` | PostToolUse (Edit/Write) | roda o formatador da extensão e devolve avisos de `[[padroes]]` em modo aviso (só sobre o texto novo) |
-| `inicio_sessao.py` | SessionStart | branch, mudanças, estado do gate, aviso de branch protegida e de configuração ausente (contados do disco) |
-| `portao_ao_parar.py` | Stop | se há mudanças não verificadas pelo gate: avisa ou devolve ao agente (`ao_parar = "exigir"`); `stop_hook_active` evita laço |
+| `guarda_bash.py` | PreToolUse (Bash) | analisa **comandos**, não texto: shlex por comando simples, sem invólucros (`sudo`, `env`, `timeout`, `xargs`...), entrando em `bash -c`, `eval`, `$(...)`, subshell, `ssh` remoto e heredoc que alimenta shell (heredoc de dados é ignorado). Nega: push forçado, `--all` ou com curinga, push/commit em branch protegida, `--no-verify`/`-n`/`core.hooksPath`/`HUSKY=0`, leitura e escrita de segredos (qualquer comando, glob, redirecionamento), despejo de ambiente, `curl \| sh`, `gh pr merge`, `gh api -X DELETE`. Pergunta: `reset --hard`, `clean -f`, `checkout -- .`, `branch -D`, `rm -r` fora de pastas descartáveis, `find -delete`, `shred`, escrita em arquivo de governança, SQL destrutivo, volumes do Docker, hosts de produção, comando gigante |
+| `guarda_escrita.py` | PreToolUse (Edit/Write) | barra **antes de gravar**: caminhos protegidos (symlink resolvido), segredos no texto novo, `[[padroes]]` em modo bloqueio; pede confirmação em `alicerce.toml`, `.alicerce/` e `.claude/settings*.json` |
+| `pos_edicao.py` | PostToolUse (Edit/Write) | roda o formatador da extensão **sem shell** (só dentro do projeto) e devolve avisos de `[[padroes]]` em modo aviso (só sobre o texto novo) |
+| `inicio_sessao.py` | SessionStart | branch, mudanças, estado do gate, aviso de branch protegida e de configuração ausente (contados do disco); registra o HEAD do início da sessão |
+| `portao_ao_parar.py` | Stop | se há mudanças, ou commits da sessão, não verificados pelo gate: avisa ou devolve ao agente (`ao_parar = "exigir"`); `stop_hook_active` evita laço |
 
 Todos falham abertos (entrada ilegível não trava o trabalho), saem cedo quando não se aplicam e dizem o caminho seguro na mensagem. Cada regra tem teste em `testes/test_hooks.py`.
 

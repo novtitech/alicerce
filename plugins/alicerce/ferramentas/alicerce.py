@@ -39,6 +39,7 @@ VERSAO = "0.1.0"
 ARQUIVO_CONFIG = "alicerce.toml"
 DIR_ESTADO = Path(".alicerce") / "estado"
 ARQUIVO_CARIMBO = DIR_ESTADO / "verificacao.json"
+ARQUIVO_SESSAO = DIR_ESTADO / "sessao.json"
 ARQUIVO_LOCK = Path(".alicerce") / "lock.json"
 MARCADOR_ESCAPE = "alicerce-ok"
 
@@ -107,7 +108,42 @@ def carregar_config(raiz: Path) -> tuple[dict, list[str]]:
         dados = tomllib.loads(caminho.read_text(encoding="utf-8"))
     except Exception as erro:  # noqa: BLE001 - qualquer erro de leitura vira aviso
         return _mesclar(PADRAO, {}), [f"{ARQUIVO_CONFIG} inválido: {erro}"]
-    return _mesclar(PADRAO, dados), avisos
+    cfg = _mesclar(PADRAO, dados)
+    _validar_tipos(cfg, PADRAO, "", avisos)
+    return cfg, avisos
+
+
+def _validar_tipos(cfg: dict, padrao: dict, prefixo: str, avisos: list[str]) -> None:
+    """Troca pelo padrão (com aviso) todo valor de tipo errado: config errada não desliga guardas."""
+    for chave, esperado in padrao.items():
+        nome = f"{prefixo}{chave}"
+        valor = cfg.get(chave)
+        if isinstance(esperado, dict):
+            if not isinstance(valor, dict):
+                avisos.append(f"{nome} deveria ser uma tabela: usando o padrão")
+                cfg[chave] = _mesclar(esperado, {})
+                continue
+            if esperado:
+                _validar_tipos(valor, esperado, nome + ".", avisos)
+            elif not all(isinstance(k, str) and isinstance(v, str) for k, v in valor.items()):
+                avisos.append(f"{nome}: valores precisam ser texto; entradas inválidas ignoradas")
+                cfg[chave] = {k: v for k, v in valor.items() if isinstance(v, str)}
+        elif isinstance(esperado, list):
+            if not isinstance(valor, list):
+                avisos.append(f"{nome} deveria ser uma lista: usando o padrão")
+                cfg[chave] = list(esperado)
+            elif nome in ("padroes", "segredos.padroes", "revisao.rotas", "guardas.comandos"):
+                validos = [v for v in valor if isinstance(v, dict)
+                           and all(isinstance(x, str) for k, x in v.items() if k in ("regex", "mensagem", "modo"))]
+                if len(validos) != len(valor):
+                    avisos.append(f"{nome}: entradas inválidas ignoradas")
+                cfg[chave] = validos
+            elif not all(isinstance(v, str) for v in valor):
+                avisos.append(f"{nome}: itens precisam ser texto; itens inválidos ignorados")
+                cfg[chave] = [v for v in valor if isinstance(v, str)]
+        elif isinstance(esperado, str) and not isinstance(valor, str):
+            avisos.append(f"{nome} deveria ser texto: usando o padrão")
+            cfg[chave] = esperado
 
 
 # --------------------------------------------------------------------------
@@ -162,7 +198,10 @@ def casa_glob(caminho: str, padrao: str) -> bool:
         caminho = caminho[2:]
     rx = _CACHE_GLOB.get(padrao)
     if rx is None:
-        rx = re.compile("^" + _glob_para_regex(padrao) + "$")
+        try:
+            rx = re.compile("^" + _glob_para_regex(padrao) + "$")
+        except re.error:
+            rx = re.compile("^" + re.escape(padrao) + "$")  # classe inválida: casa literalmente
         _CACHE_GLOB[padrao] = rx
     return bool(rx.match(caminho))
 
@@ -178,7 +217,8 @@ def casa_algum(caminho: str, padroes: list[str]) -> bool:
 
 def git(raiz: Path, *args: str, binario: bool = False) -> str | bytes | None:
     try:
-        r = subprocess.run(["git", "-C", str(raiz), *args], capture_output=True, timeout=20)
+        r = subprocess.run(["git", "-C", str(raiz), "-c", "core.quotePath=false", *args],
+                           capture_output=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if r.returncode != 0:
@@ -191,19 +231,42 @@ def branch_atual(raiz: Path) -> str:
     return (saida or "").strip()
 
 
+class ErroDeBase(Exception):
+    """A ref base não resolve: quem chama falha em vez de concluir que não há mudanças."""
+
+
+def resolver_base(raiz: Path, base: str | None) -> str:
+    """Commit contra o qual comparar: merge-base com a base, ou HEAD sem base."""
+    if not base:
+        return "HEAD"
+    if base.startswith("-"):
+        raise ErroDeBase(f"base inválida: {base!r}")
+    sha = git(raiz, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    if not sha:
+        raise ErroDeBase(f"a ref base '{base}' não existe neste clone (faltou git fetch? fetch-depth: 0 no CI?)")
+    mb = git(raiz, "merge-base", sha.strip(), "HEAD")
+    if not mb:
+        raise ErroDeBase(f"sem ancestral comum entre '{base}' e HEAD")
+    return mb.strip()
+
+
+def _nomes_z(saida: str | bytes | None) -> list[str]:
+    if isinstance(saida, bytes):
+        saida = saida.decode("utf-8", "replace")
+    return [n for n in (saida or "").split("\0") if n]
+
+
 def arquivos_alterados(raiz: Path, base: str | None) -> list[str]:
-    """Arquivos alterados em relação à base (merge-base), mais os não rastreados."""
-    arquivos: set[str] = set()
-    if base:
-        mb = git(raiz, "merge-base", base, "HEAD")
-        ref = (mb or base).strip()
-        saida = git(raiz, "diff", "--name-only", ref)
-    else:
-        saida = git(raiz, "diff", "--name-only", "HEAD")
-    arquivos.update(l for l in (saida or "").splitlines() if l)
-    nao_rastreados = git(raiz, "ls-files", "--others", "--exclude-standard")
-    arquivos.update(l for l in (nao_rastreados or "").splitlines() if l)
+    """Arquivos alterados em relação à base (merge-base), mais os não rastreados. Levanta ErroDeBase."""
+    ref = resolver_base(raiz, base)
+    arquivos = set(_nomes_z(git(raiz, "diff", "--name-only", "-z", ref, "--")))
+    arquivos.update(_nomes_z(git(raiz, "ls-files", "--others", "--exclude-standard", "-z")))
     return sorted(arquivos)
+
+
+def _eh_estado(nome: str) -> bool:
+    d = DIR_ESTADO.as_posix()
+    return nome == d or nome.startswith(d + "/")
 
 
 def impressao_digital(raiz: Path) -> str | None:
@@ -221,7 +284,7 @@ def impressao_digital(raiz: Path) -> str | None:
     novos = git(raiz, "ls-files", "--others", "--exclude-standard", "-z", binario=True) or b""
     for nome in sorted(n for n in novos.split(b"\0") if n):
         texto = nome.decode("utf-8", "replace")
-        if texto.startswith(DIR_ESTADO.as_posix()):
+        if _eh_estado(texto):
             continue
         h.update(nome)
         try:
@@ -277,6 +340,8 @@ def cmd_verificar(args) -> int:
     if not nomes:
         print("Nenhuma etapa declarada em [etapas] do alicerce.toml: nada foi verificado.", file=sys.stderr)
         return 2
+    carimbar = args.conjunto in (None, "completo") and not args.etapas
+    antes = impressao_digital(raiz) if carimbar else None
     resultados: list[ResultadoEtapa] = []
     for nome in nomes:
         comando = (cfg["etapas"].get(nome) or "").strip()
@@ -285,12 +350,16 @@ def cmd_verificar(args) -> int:
             continue
         resultados.append(_executar(nome, comando, raiz, args.json))
     ok = all(r.ok for r in resultados)
-    if ok and args.conjunto in (None, "completo") and not args.etapas:
+    if ok and carimbar:
         digital = impressao_digital(raiz)
-        if digital:
+        if digital and digital != antes:
+            print("aviso: a árvore mudou durante a verificação; carimbo não gravado (rode de novo).",
+                  file=sys.stderr)
+        elif digital:
             (raiz / DIR_ESTADO).mkdir(parents=True, exist_ok=True)
+            head = (git(raiz, "rev-parse", "HEAD") or "").strip()
             (raiz / ARQUIVO_CARIMBO).write_text(json.dumps({
-                "impressao": digital, "quando": int(time.time()), "etapas": nomes,
+                "impressao": digital, "head": head, "quando": int(time.time()), "etapas": nomes,
             }, ensure_ascii=False, indent=2), encoding="utf-8")
     if args.json:
         print(json.dumps({"ok": ok, "etapas": [r.__dict__ for r in resultados]}, ensure_ascii=False, indent=2))
@@ -303,19 +372,46 @@ def cmd_verificar(args) -> int:
     return 0 if ok else 1
 
 
+def _ler_json(caminho: Path) -> dict | None:
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+def registrar_sessao(raiz: Path) -> None:
+    """Guarda o HEAD do início da sessão: commit feito nela sem verificação não passa por 'limpo'."""
+    head = git(raiz, "rev-parse", "HEAD")
+    if head is None:
+        return
+    try:
+        (raiz / DIR_ESTADO).mkdir(parents=True, exist_ok=True)
+        (raiz / ARQUIVO_SESSAO).write_text(json.dumps({"head": head.strip(), "quando": int(time.time())}),
+                                           encoding="utf-8")
+    except OSError:
+        pass
+
+
 def estado_verificacao(raiz: Path) -> tuple[str, str]:
     """('limpo'|'valida'|'vencida'|'ausente'|'sem-git', explicação)."""
     if git(raiz, "rev-parse", "--git-dir") is None:
         return "sem-git", "não é um repositório git"
-    mudancas = git(raiz, "status", "--porcelain")
-    if mudancas is not None and not [l for l in mudancas.splitlines() if DIR_ESTADO.as_posix() not in l]:
-        return "limpo", "árvore sem mudanças"
     carimbo = raiz / ARQUIVO_CARIMBO
+    dados = _ler_json(carimbo) if carimbo.exists() else None
+    mudancas = git(raiz, "status", "--porcelain", "-z", "--untracked-files=all")
+    if mudancas is not None:
+        entradas = [e[3:] for e in mudancas.split("\0") if len(e) > 3 and e[2] == " "]
+        if not [n for n in entradas if not _eh_estado(n)]:
+            sessao = _ler_json(raiz / ARQUIVO_SESSAO) or {}
+            head = (git(raiz, "rev-parse", "HEAD") or "").strip()
+            inicio = sessao.get("head")
+            if isinstance(inicio, str) and inicio and head and inicio != head and (dados or {}).get("head") != head:
+                return "vencida", "houve commits nesta sessão sem verificação completa do HEAD atual"
+            return "limpo", "árvore sem mudanças"
     if not carimbo.exists():
         return "ausente", "há mudanças e nenhuma verificação completa registrada"
-    try:
-        dados = json.loads(carimbo.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    if dados is None:
         return "ausente", "carimbo de verificação ilegível"
     if dados.get("impressao") == impressao_digital(raiz):
         return "valida", "a última verificação completa vale para a árvore atual"
@@ -355,7 +451,11 @@ def rotear(cfg: dict, arquivos: list[str]) -> dict[str, list[str]]:
 def cmd_rotear(args) -> int:
     raiz = raiz_projeto()
     cfg, _ = carregar_config(raiz)
-    arquivos = args.arquivos or arquivos_alterados(raiz, args.base)
+    try:
+        arquivos = args.arquivos if args.arquivos is not None else arquivos_alterados(raiz, args.base)
+    except ErroDeBase as erro:
+        print(f"erro: {erro}", file=sys.stderr)
+        return 2
     resultado = rotear(cfg, arquivos)
     if args.json:
         print(json.dumps({"arquivos": arquivos, "revisores": resultado}, ensure_ascii=False, indent=2))
@@ -376,62 +476,121 @@ def cmd_rotear(args) -> int:
 # --------------------------------------------------------------------------
 
 PADROES_SEGREDO: list[tuple[str, str]] = [
-    (r"AKIA[0-9A-Z]{16}", "chave de acesso AWS"),
+    (r"(?:AKIA|ASIA)[0-9A-Z]{16}", "chave de acesso AWS"),
     (r"\bgh[pousr]_[A-Za-z0-9]{36,}", "token do GitHub"),
     (r"\bgithub_pat_[A-Za-z0-9_]{40,}", "token do GitHub"),
+    (r"\bglpat-[A-Za-z0-9_-]{20,}", "token do GitLab"),
+    (r"\bnpm_[A-Za-z0-9]{36}\b", "token do npm"),
     (r"\bxox[abposr]-[A-Za-z0-9-]{10,}", "token do Slack"),
-    (r"\bsk_live_[A-Za-z0-9]{20,}", "chave de produção do Stripe"),
+    (r"hooks\.slack\.com/services/T[A-Za-z0-9_]+/B[A-Za-z0-9_]+/[A-Za-z0-9_]+", "webhook do Slack"),
+    (r"\b[sr]k_live_[A-Za-z0-9]{20,}", "chave de produção do Stripe"),
     (r"\bsk-ant-[A-Za-z0-9_-]{20,}", "chave da API da Anthropic"),
     (r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}", "chave de API estilo sk-"),
     (r"\bAIza[0-9A-Za-z_-]{35}", "chave de API do Google"),
-    (r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----", "chave privada"),
-    (r"(?i)\b(?:secret|password|passwd|senha|token|api[_-]?key)\b\s*[:=]\s*[\"'][^\"'\s]{16,}[\"']",
+    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----", "chave privada"),
+    (r"\b[a-z][a-z0-9+.-]{1,15}://[^\s:/@'\"]{1,64}:[^\s@/'\"$%{<]{8,}@[^\s/]", "credencial em URL"),
+    # chave com nome de segredo (DB_PASSWORD, "api_key", client_secret...) recebendo valor literal:
+    # entre aspas com 16+ caracteres, ou sem aspas com 20+ caracteres e ao menos um dígito.
+    (r"(?i)(?<![A-Za-z0-9])[A-Za-z0-9_]*(?:secret|password|passwd|senha|token|api[_-]?key)[A-Za-z0-9_]*[\"']?"
+     r"\s*[:=]\s*(?:[\"'](?![$%{<])[^\"'\s]{16,}[\"']|(?![$%{<])(?=[A-Za-z0-9+/=_-]*\d)[A-Za-z0-9+/=_-]{20,}(?![\w.(]))",
      "segredo literal atribuído"),
 ]
 
+# Escape só em forma de comentário (# // -- /* <!-- ;), para não ser acionado por acaso dentro de um valor.
+ESCAPE_SEGREDO = re.compile(r"(?:#|//|--|/\*|<!--|;)\s*" + re.escape(MARCADOR_ESCAPE) + r"\b")
+LIMITE_LINHA_EXTRA = 2000  # regex do projeto não roda em linhas gigantes (evita ReDoS)
+LIMITE_ARQUIVO = 5 * 1024 * 1024
 
-def padroes_segredo(cfg: dict) -> list[tuple[re.Pattern, str]]:
-    extras = [(p.get("regex", ""), p.get("descricao", "padrão do projeto")) for p in cfg["segredos"].get("padroes", [])]
+
+def padroes_segredo(cfg: dict) -> list[tuple[re.Pattern, str, bool]]:
+    """(regex, descrição, é do projeto)."""
+    extras = [(p.get("regex"), p.get("descricao") or "padrão do projeto")
+              for p in cfg["segredos"].get("padroes", []) if isinstance(p, dict)]
     saida = []
-    for rx, desc in PADROES_SEGREDO + extras:
+    for i, (rx, desc) in enumerate([(r, d) for r, d in PADROES_SEGREDO] + extras):
+        if not isinstance(rx, str) or not rx:
+            continue
         try:
-            saida.append((re.compile(rx), desc))
+            saida.append((re.compile(rx), str(desc), i >= len(PADROES_SEGREDO)))
         except re.error:
             continue
     return saida
 
 
-def achar_segredos(texto: str, padroes: list[tuple[re.Pattern, str]]) -> list[tuple[int, str]]:
+def _achar_em_linhas(linhas, padroes) -> list[tuple[int, str]]:
     achados = []
-    for n, linha in enumerate(texto.splitlines(), 1):
-        if MARCADOR_ESCAPE in linha:
+    for n, linha in linhas:
+        if ESCAPE_SEGREDO.search(linha):
             continue
-        for rx, desc in padroes:
-            if rx.search(linha):
+        for padrao in padroes:
+            rx, desc = padrao[0], padrao[1]
+            do_projeto = padrao[2] if len(padrao) > 2 else False
+            if rx.search(linha[:LIMITE_LINHA_EXTRA] if do_projeto else linha):
                 achados.append((n, desc))
                 break
     return achados
 
 
-def linhas_acrescentadas(raiz: Path, base: str | None) -> dict[str, str]:
-    ref = "HEAD"
-    if base:
-        mb = git(raiz, "merge-base", base, "HEAD")
-        ref = (mb or base).strip()
-    diff = git(raiz, "diff", "-U0", "--no-color", ref) or ""
-    por_arquivo: dict[str, list[str]] = {}
-    atual = None
-    for linha in diff.splitlines():
-        if linha.startswith("+++ "):
-            atual = linha[6:] if linha.startswith("+++ b/") else None
-        elif linha.startswith("+") and not linha.startswith("+++") and atual:
-            por_arquivo.setdefault(atual, []).append(linha[1:])
-    for nome in (git(raiz, "ls-files", "--others", "--exclude-standard") or "").splitlines():
-        try:
-            por_arquivo[nome] = (raiz / nome).read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeDecodeError):
+def achar_segredos(texto: str, padroes) -> list[tuple[int, str]]:
+    return _achar_em_linhas(enumerate(texto.splitlines(), 1), padroes)
+
+
+def _ler_texto(caminho: Path) -> str | None:
+    """Conteúdo como texto (bytes inválidos substituídos); None se não der para ler ou for grande demais."""
+    try:
+        if caminho.is_symlink() or caminho.stat().st_size > LIMITE_ARQUIVO:
+            return None
+        return caminho.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return None
+
+
+_HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _linhas_novas_do_diff(diff: str) -> list[tuple[int, str]]:
+    """Linhas acrescentadas com o número real, contando pelo cabeçalho de cada hunk."""
+    saida: list[tuple[int, str]] = []
+    resta_velho = resta_novo = 0
+    numero = 0
+    for linha in diff.split("\n"):
+        if resta_velho <= 0 and resta_novo <= 0:
+            m = _HUNK.match(linha)
+            if m:
+                resta_velho = int(m.group(1) or 1)
+                numero = int(m.group(2))
+                resta_novo = int(m.group(3) or 1)
             continue
-    return {k: "\n".join(v) for k, v in por_arquivo.items()}
+        if linha.startswith("\\"):
+            continue
+        marca, conteudo = linha[:1], linha[1:]
+        if marca == "+":
+            saida.append((numero, conteudo))
+            numero += 1
+            resta_novo -= 1
+        elif marca == "-":
+            resta_velho -= 1
+        else:
+            numero += 1
+            resta_novo -= 1
+            resta_velho -= 1
+    return saida
+
+
+def linhas_acrescentadas(raiz: Path, base: str | None) -> dict[str, list[tuple[int, str]]]:
+    """Arquivo -> [(linha, texto)] acrescentados desde a base, mais os não rastreados. Levanta ErroDeBase."""
+    ref = resolver_base(raiz, base)
+    por_arquivo: dict[str, list[tuple[int, str]]] = {}
+    for nome in _nomes_z(git(raiz, "diff", "--name-only", "-z", "--diff-filter=ACMRT", ref, "--")):
+        diff = git(raiz, "diff", "-U0", "--no-color", "--no-ext-diff", "--text", ref, "--", nome)
+        if diff is None:
+            continue
+        por_arquivo[nome] = _linhas_novas_do_diff(diff)
+    for nome in _nomes_z(git(raiz, "ls-files", "--others", "--exclude-standard", "-z")):
+        texto = _ler_texto(raiz / nome)
+        if texto is not None:
+            por_arquivo[nome] = list(enumerate(texto.splitlines(), 1))
+    return por_arquivo
 
 
 def cmd_segredos(args) -> int:
@@ -442,24 +601,35 @@ def cmd_segredos(args) -> int:
     if args.arquivos:
         fontes = {}
         for a in args.arquivos:
-            try:
-                fontes[a] = (raiz / a).read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            texto = _ler_texto(raiz / a)
+            if texto is None:
+                print(f"aviso: {a} não foi lido (ausente, link ou maior que {LIMITE_ARQUIVO // 1048576} MB)",
+                      file=sys.stderr)
                 continue
+            fontes[a] = list(enumerate(texto.splitlines(), 1))
     else:
-        fontes = linhas_acrescentadas(raiz, args.base)
+        try:
+            fontes = linhas_acrescentadas(raiz, args.base)
+        except ErroDeBase as erro:
+            print(f"erro: {erro}", file=sys.stderr)
+            return 2
+        if not fontes:
+            print("Nada a analisar: nenhuma linha acrescentada" + (f" desde {args.base}." if args.base else
+                  " em relação ao HEAD (sem --base, commits já feitos não entram)."))
+            return 0
     total = 0
-    for arquivo, texto in sorted(fontes.items()):
+    for arquivo, linhas in sorted(fontes.items()):
         if casa_algum(arquivo, ignorar):
             continue
-        for linha, desc in achar_segredos(texto, padroes):
+        for linha, desc in _achar_em_linhas(linhas, padroes):
             total += 1
             print(f"{arquivo}:{linha}: parece conter {desc}")
     if total:
         print(f"\n{total} possível(is) segredo(s). Use variável de ambiente ou dado fictício; "
-              f"falso positivo: marque a linha com '{MARCADOR_ESCAPE}' e explique no PR.", file=sys.stderr)
+              f"falso positivo: comente a linha com '# {MARCADOR_ESCAPE}: <motivo>' e explique no PR.",
+              file=sys.stderr)
         return 1
-    print("Nenhum segredo encontrado nas linhas analisadas.")
+    print(f"Nenhum segredo encontrado em {sum(len(v) for v in fontes.values())} linha(s) analisada(s).")
     return 0
 
 
@@ -511,11 +681,28 @@ class Relatorio:
         self.avisos.append(msg)
 
 
+def _ler_md(arquivo: Path, raiz: Path, rel: Relatorio) -> str | None:
+    """Texto de um arquivo do pack; links simbólicos e bytes inválidos viram erro, não exceção."""
+    onde = arquivo.relative_to(raiz).as_posix()
+    if arquivo.is_symlink():
+        rel.erro(f"{onde}: link simbólico (o pack precisa ser autocontido)")
+        return None
+    try:
+        return arquivo.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        rel.erro(f"{onde}: não é UTF-8")
+    except OSError as erro:
+        rel.erro(f"{onde}: ilegível ({erro})")
+    return None
+
+
 def _validar_skills(raiz: Path, rel: Relatorio, descricoes: dict[str, str]) -> set[str]:
     nomes = set()
     for skill in sorted((raiz / "skills").glob("*/SKILL.md")):
         pasta = skill.parent.name
-        texto = skill.read_text(encoding="utf-8")
+        texto = _ler_md(skill, raiz, rel)
+        if texto is None:
+            continue
         fm, corpo = ler_frontmatter(texto)
         onde = skill.relative_to(raiz).as_posix()
         if fm is None:
@@ -546,7 +733,9 @@ def _validar_skills(raiz: Path, rel: Relatorio, descricoes: dict[str, str]) -> s
 def _validar_agentes(raiz: Path, rel: Relatorio, descricoes: dict[str, str]) -> set[str]:
     nomes = set()
     for agente in sorted((raiz / "agents").glob("*.md")):
-        texto = agente.read_text(encoding="utf-8")
+        texto = _ler_md(agente, raiz, rel)
+        if texto is None:
+            continue
         fm, corpo = ler_frontmatter(texto)
         onde = agente.relative_to(raiz).as_posix()
         if fm is None:
@@ -574,7 +763,9 @@ def _validar_agentes(raiz: Path, rel: Relatorio, descricoes: dict[str, str]) -> 
 
 def _validar_regras(raiz: Path, rel: Relatorio) -> None:
     for regra in sorted((raiz / "regras").glob("*.md")) if (raiz / "regras").exists() else []:
-        texto = regra.read_text(encoding="utf-8")
+        texto = _ler_md(regra, raiz, rel)
+        if texto is None:
+            continue
         onde = regra.relative_to(raiz).as_posix()
         if texto.startswith("---\n"):
             fm, _ = ler_frontmatter(texto)
@@ -584,14 +775,23 @@ def _validar_regras(raiz: Path, rel: Relatorio) -> None:
             rel.erro(f"{onde}: 'applyTo' é convenção do Copilot; o Claude Code usa 'paths'")
 
 
-_LINK_MD = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+_LINK_MD = re.compile(r"\[[^\]\n]{0,500}\]\(([^)\s]+)\)")
+
+
+def _limite_dos_links(raiz: Path) -> Path:
+    """Links podem apontar para dentro do repositório git que contém o pack (ou do próprio pack)."""
+    topo = git(raiz, "rev-parse", "--show-toplevel")
+    return Path(topo.strip()).resolve() if topo else raiz.resolve()
 
 
 def _validar_links(raiz: Path, rel: Relatorio) -> None:
+    limite = _limite_dos_links(raiz)
     for md in sorted(raiz.rglob("*.md")):
         if any(p in md.parts for p in ("node_modules", ".git")):
             continue
-        texto = md.read_text(encoding="utf-8")
+        texto = _ler_md(md, raiz, rel)
+        if texto is None:
+            continue
         texto_sem_codigo = re.sub(r"```.*?```", "", texto, flags=re.S)
         texto_sem_codigo = re.sub(r"`[^`\n]*`", "", texto_sem_codigo)
         for alvo in _LINK_MD.findall(texto_sem_codigo):
@@ -600,7 +800,10 @@ def _validar_links(raiz: Path, rel: Relatorio) -> None:
             caminho = alvo.split("#", 1)[0]
             if not caminho:
                 continue
-            if not (md.parent / caminho).resolve().exists():
+            destino = (md.parent / caminho).resolve()
+            if destino != limite and limite not in destino.parents:
+                rel.erro(f"{md.relative_to(raiz).as_posix()}: link sai do repositório -> {alvo}")
+            elif not destino.exists():
                 rel.erro(f"{md.relative_to(raiz).as_posix()}: link quebrado -> {alvo}")
 
 
@@ -613,10 +816,18 @@ def _validar_hooks(raiz: Path, rel: Relatorio) -> None:
     except json.JSONDecodeError as erro:
         rel.erro(f"hooks/hooks.json inválido: {erro}")
         return
+    if not isinstance(dados, dict) or not isinstance(dados.get("hooks", {}), dict):
+        rel.erro("hooks/hooks.json: esperado {\"hooks\": {evento: [grupos]}}")
+        return
     for evento, grupos in dados.get("hooks", {}).items():
+        if not isinstance(grupos, list) or not all(isinstance(g, dict) and isinstance(g.get("hooks", []), list)
+                                                   for g in grupos):
+            rel.erro(f"hooks/hooks.json ({evento}): esperado lista de grupos com 'hooks'")
+            continue
         for grupo in grupos:
             for h in grupo.get("hooks", []):
-                for alvo in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"'\s]+)", h.get("command", "")):
+                comando = h.get("command", "") if isinstance(h, dict) else ""
+                for alvo in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"'\s]+)", comando if isinstance(comando, str) else ""):
                     if not (raiz / alvo).exists():
                         rel.erro(f"hooks/hooks.json ({evento}): script inexistente {alvo}")
 
@@ -625,7 +836,10 @@ def _validar_referencias_cruzadas(raiz: Path, rel: Relatorio, skills: set[str], 
                                   externos: set[str]) -> None:
     conhecidos = skills | agentes | externos
     for md in sorted(list((raiz / "skills").glob("*/SKILL.md")) + list((raiz / "agents").glob("*.md"))):
-        texto = re.sub(r"```.*?```|`[^`\n]*`", "", md.read_text(encoding="utf-8"), flags=re.S)
+        bruto = _ler_md(md, raiz, rel)
+        if bruto is None:
+            continue
+        texto = re.sub(r"```.*?```|`[^`\n]*`", "", bruto, flags=re.S)
         for nome in re.findall(r"\[\[([a-z0-9-]+)\]\]", texto):
             if nome not in conhecidos:
                 rel.erro(f"{md.relative_to(raiz).as_posix()}: referência [[{nome}]] não existe")
@@ -786,13 +1000,47 @@ def plano_de_instalacao(perfil: str, github: bool) -> list[tuple[Path, str]]:
     return [(o, d) for o, d in itens if o.exists()]
 
 
+def _caminho_seguro(destino: Path, rel: str) -> bool:
+    """O alvo fica dentro do destino e nenhum componente (nem ele) é link simbólico."""
+    atual = destino
+    for parte in Path(rel).parts:
+        if parte in ("..", "") or Path(parte).is_absolute():
+            return False
+        atual = atual / parte
+        if atual.is_symlink():
+            return False
+    return True
+
+
+def _gravar(alvo: Path, conteudo: bytes, modo: int | None = None) -> None:
+    """Grava num temporário ao lado e troca: nunca escreve através de um link."""
+    alvo.parent.mkdir(parents=True, exist_ok=True)
+    tmp = alvo.with_name(f".{alvo.name}.alicerce-tmp")
+    # Só o dono: o git versiona apenas o bit de execução, e quem clona recebe as permissões do próprio umask.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(conteudo)
+    if modo is not None:
+        os.chmod(tmp, modo)
+    os.replace(tmp, alvo)
+
+
 def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, simular: bool,
               sha: str | None = None) -> int:
     lock_arq = destino / ARQUIVO_LOCK
-    lock = json.loads(lock_arq.read_text(encoding="utf-8")) if lock_arq.exists() else {}
-    criados, atualizados, preservados, iguais, sem_sha = [], [], [], [], []
+    try:
+        lock = json.loads(lock_arq.read_text(encoding="utf-8")) if lock_arq.exists() else {}
+        if not isinstance(lock, dict):
+            raise ValueError("não é um objeto")
+    except (ValueError, OSError) as erro:
+        print(f"{ARQUIVO_LOCK} ilegível ({erro}). Apague-o para reinstalar do zero.", file=sys.stderr)
+        return 2
+    criados, atualizados, preservados, iguais, sem_sha, recusados = [], [], [], [], [], []
     for origem, rel in itens:
         alvo = destino / rel
+        if not _caminho_seguro(destino, rel):
+            recusados.append(rel)
+            continue
         conteudo = _conteudo(origem, sha)
         if MARCADOR_SHA in conteudo:
             sem_sha.append(rel)
@@ -810,19 +1058,22 @@ def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, sim
         else:
             criados.append(rel)
         if not simular:
-            alvo.parent.mkdir(parents=True, exist_ok=True)
-            alvo.write_bytes(conteudo)
-            if rel.startswith(".alicerce/git-hooks/") or rel.endswith(".py"):
-                alvo.chmod(0o755)
+            executavel = rel.startswith(".alicerce/git-hooks/") or rel.endswith(".py")
+            _gravar(alvo, conteudo, 0o700 if executavel else None)
             lock[rel] = novo_hash
     if not simular:
-        lock_arq.parent.mkdir(parents=True, exist_ok=True)
-        lock_arq.write_text(json.dumps(dict(sorted(lock.items())), indent=2) + "\n", encoding="utf-8")
+        if _caminho_seguro(destino, ARQUIVO_LOCK.as_posix()):
+            _gravar(lock_arq, (json.dumps(dict(sorted(lock.items())), indent=2) + "\n").encode())
+        else:
+            recusados.append(ARQUIVO_LOCK.as_posix())
         gi = destino / ".gitignore"
         linha = ".alicerce/estado/"
-        atual = gi.read_text(encoding="utf-8") if gi.exists() else ""
-        if linha not in atual.splitlines():
-            gi.write_text(atual + ("" if atual.endswith("\n") or not atual else "\n") + linha + "\n", encoding="utf-8")
+        if _caminho_seguro(destino, ".gitignore"):
+            atual = gi.read_text(encoding="utf-8") if gi.exists() else ""
+            if linha not in atual.splitlines():
+                _gravar(gi, (atual + ("" if atual.endswith("\n") or not atual else "\n") + linha + "\n").encode())
+        else:
+            recusados.append(".gitignore")
     prefixo = "(simulação) " if simular else ""
     for titulo, lista in (("criados", criados), ("atualizados", atualizados),
                           ("preservados (editados por você ou já existentes)", preservados)):
@@ -834,6 +1085,10 @@ def _instalar(destino: Path, itens: list[tuple[Path, str]], atualizar: bool, sim
           f"{len(preservados)} preservado(s), {len(iguais)} sem mudança.")
     if preservados and not atualizar:
         print("Arquivos preservados não foram sobrescritos. Compare com o pack e mescle à mão o que fizer sentido.")
+    if recusados:
+        print("RECUSADOS (o caminho passa por um link simbólico): confira se é intencional e instale à mão:")
+        for r in recusados:
+            print(f"  - {r}")
     if sem_sha:
         print("ATENÇÃO: não foi possível descobrir o SHA do pack (rode a partir de um clone git ou use --sha).\n"
               "Substitua __ALICERCE_SHA__ pelo SHA de 40 caracteres do alicerce em:")

@@ -41,7 +41,6 @@ jobs:
       - uses: ./acoes/verificar
         with:
           conjunto: completo
-          base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
 
   exemplo:
     name: Exemplo integrado

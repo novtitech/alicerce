@@ -247,5 +247,147 @@ class PortaoAoParar(unittest.TestCase):
         self.assertIn("systemMessage", rodar("portao_ao_parar.py", {}, repo))
 
 
+class AuditoriaHooks(unittest.TestCase):
+    """Regressões da auditoria de segurança: cada caso é um desvio que passava antes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = repo_temporario()
+
+    def bash(self, comando: str) -> str:
+        return decisao(rodar("guarda_bash.py", {"tool_input": {"command": comando}}, self.repo))
+
+    def escrita(self, arquivo: str, conteudo, repo: Path | None = None) -> str:
+        repo = repo or self.repo
+        ti = {"file_path": str(repo / arquivo), "content": conteudo}
+        return decisao(rodar("guarda_escrita.py", {"tool_name": "Write", "tool_input": ti}, repo))
+
+    def casos(self, esperado: str, comandos: list[str]) -> None:
+        for c in comandos:
+            self.assertEqual(self.bash(c), esperado, c)
+
+    def test_desvios_sintaticos(self):
+        self.casos("deny", [
+            "git push \\\n  --force origin feat/x",
+            "bash -lc 'git push --force'",
+            "sh -c \"git push -f\"",
+            "bash <<'FIM'\ngit push --force\nFIM",
+            "ssh servidor <<FIM\nrm -rf /\nFIM",
+            "ssh servidor 'rm -rf /'",
+            "(git push --force)",
+            "echo $(git push --force)",
+            "echo `git push --force`",
+            "eval 'git push --force'",
+            "{ git push --force; }",
+        ])
+
+    def test_involucros(self):
+        self.casos("deny", ["sudo rm -rf /", "timeout 5 git push --force", "env -i git push -f",
+                            "nice -n 5 git push --force", "command git push --force"])
+        self.casos("ask", ["find . -name x | xargs rm -rf", "find / -delete", "find src -exec rm -f {} +",
+                           "shred -u arquivo.txt"])
+        self.casos("permitir", ["find build -delete", "timeout 60 make test", "sudo apt-get update"])
+
+    def test_heredoc_de_dados_continua_livre(self):
+        self.casos("permitir", ["cat <<'FIM' > notas.md\ngit push --force\nFIM",
+                                "git commit -m 'documenta DROP TABLE'"])
+        self.assertEqual(self.bash("psql <<FIM\nDROP TABLE pedidos;\nFIM"), "ask")
+
+    def test_rm_descartavel_pelo_ultimo_componente(self):
+        self.casos("permitir", ["rm -rf node_modules", "rm -rf web/node_modules", "rm -rf ./build/"])
+        self.casos("deny", ["rm -rf /tmp/node_modules", "rm -rf ~/build"])
+        self.casos("ask", ["rm -rf node_modules/../src", "rm -rf build/src"])
+
+    def test_leitura_de_segredo_por_outros_meios(self):
+        self.casos("deny", [
+            "python3 -c \"print(open('.env').read())\"",
+            "cat .en*",
+            "head -1 *.pem",
+            "awk 1 config/.env.local",
+            "cat ~/.ssh/id_ed25519",
+            "cat ~/.aws/credentials",
+            "export -p",
+            "declare -x",
+        ])
+        self.casos("permitir", ["ls .env", "cat ~/.ssh/known_hosts", "cat *.md"])
+
+    def test_escrita_pelo_shell(self):
+        self.casos("deny", ["echo A=1 >> .env", "tee .env.local < x", "cp x.txt config/.env",
+                            f"echo {CHAVE_AWS} > config.txt"])
+        self.casos("ask", ["echo x > alicerce.toml", "sed -i s/a/b/ .claude/settings.json",
+                           "cp outro.toml alicerce.toml"])
+        self.casos("permitir", ["echo ok > saida.txt", "echo x 2>&1 > /dev/null"])
+
+    def test_pular_verificacoes(self):
+        self.casos("deny", ["git commit -nm x", "git commit -anm x",
+                            "git -c core.hooksPath=/dev/null commit -m x",
+                            "HUSKY=0 git commit -m x", "SKIP=lint git push origin feat/x"])
+        self.casos("permitir", ["git commit -m 'n de novo'", "git -c user.name=x commit -m y"])
+
+    def test_push_amplo_ou_por_curinga(self):
+        self.casos("deny", ["git push --all", "git push origin --branches", "git push origin 'mai*'",
+                            "git push origin HEAD:main", "git push --repo=origin main"])
+        self.assertEqual(self.bash("git push -u origin feat/teste"), "permitir")
+
+    def test_gh_com_repo_explicito(self):
+        self.casos("deny", ["gh -R dono/repo pr merge 1", "gh --repo=dono/repo pr merge 1",
+                            "gh api -XDELETE repos/o/r", "gh api --method=delete repos/o/r",
+                            "gh auth status -t"])
+        self.assertEqual(self.bash("gh -R dono/repo pr view 1"), "permitir")
+
+    def test_entrada_grande_ou_malformada(self):
+        self.assertEqual(self.bash("echo " + "a" * 100_001), "ask")
+        for entrada in [{"tool_input": {"command": ["rm", "-rf", "/"]}}, {"tool_input": "x"}, []]:
+            self.assertIsNone(rodar("guarda_bash.py", entrada, self.repo))
+
+    def test_symlink_para_segredo_na_escrita(self):
+        repo = repo_temporario()
+        (repo / "atalho.txt").symlink_to(repo / ".env")
+        self.assertEqual(self.escrita("atalho.txt", "A=1", repo), "deny")
+        self.assertEqual(self.escrita("normal.txt", "A=1", repo), "permitir")
+
+    def test_governanca_pede_confirmacao(self):
+        self.assertEqual(self.escrita("alicerce.toml", "[etapas]"), "ask")
+        self.assertEqual(self.escrita(".claude/settings.json", "{}"), "ask")
+        self.assertEqual(self.escrita(".alicerce/alicerce.py", "x"), "ask")
+        self.assertEqual(self.escrita(".env.local.example", "A="), "permitir")
+
+    def test_escrita_com_tipos_errados_nao_quebra(self):
+        self.assertEqual(self.escrita("x.txt", 123), "permitir")
+        self.assertIsNone(rodar("guarda_escrita.py", {"tool_input": {"file_path": ["a"]}}, self.repo))
+
+    def test_formatador_nao_interpreta_nome_de_arquivo(self):
+        for modelo in ['"sed -i s/a/b/ {arquivo}"', "\"sed -i s/a/b/ '{arquivo}'\""]:
+            repo = repo_temporario(config=f'[formatadores]\n".txt" = {modelo}\n')
+            for nome in ["x$(touch pwned).txt", "x';touch pwned;'.txt", "x`touch pwned`.txt"]:
+                alvo = repo / nome
+                alvo.write_text("a\n", encoding="utf-8")
+                rodar("pos_edicao.py", {"tool_input": {"file_path": str(alvo), "content": "a"}}, repo)
+                self.assertFalse((repo / "pwned").exists(), (modelo, nome))
+                self.assertEqual(alvo.read_text(encoding="utf-8"), "b\n", (modelo, nome))
+
+    def test_formatador_ignora_fora_do_projeto(self):
+        repo = repo_temporario(config='[formatadores]\n".txt" = "sed -i s/a/b/ {arquivo}"\n')
+        fora = Path(tempfile.mkdtemp()) / "fora.txt"
+        fora.write_text("a\n", encoding="utf-8")
+        rodar("pos_edicao.py", {"tool_input": {"file_path": str(fora), "content": "a"}}, repo)
+        self.assertEqual(fora.read_text(encoding="utf-8"), "a\n")
+
+    def test_commit_na_sessao_sem_gate_nao_passa_como_limpo(self):
+        repo = repo_temporario(config=PortaoAoParar.CONFIG.format(modo="exigir"))
+        subprocess.run(["git", "add", "alicerce.toml"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-qm", "config"], cwd=repo, check=True)
+        rodar("inicio_sessao.py", {"source": "startup"}, repo)
+        (repo / "a.txt").write_text("x", encoding="utf-8")
+        subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-qm", "mudanca"], cwd=repo, check=True)
+        self.assertEqual(rodar("portao_ao_parar.py", {}, repo)["decision"], "block")
+        ferramenta = HOOKS.parent / "ferramentas" / "alicerce.py"
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo))
+        r = subprocess.run([sys.executable, str(ferramenta), "verificar"], cwd=repo, env=env, capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIsNone(rodar("portao_ao_parar.py", {}, repo))
+
+
 if __name__ == "__main__":
     unittest.main()

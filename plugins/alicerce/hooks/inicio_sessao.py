@@ -16,6 +16,8 @@ def main() -> None:
     cfg, avisos = nucleo.carregar_config(base)
     linhas = []
     if nucleo.git(base, "rev-parse", "--git-dir") is not None:
+        if dados.get("source") in (None, "startup", "clear"):
+            nucleo.registrar_sessao(base)
         branch = nucleo.branch_atual(base) or "(destacada)"
         mudancas = [l for l in (nucleo.git(base, "status", "--porcelain") or "").splitlines() if l]
         linhas.append(f"Branch: {branch} · {len(mudancas)} arquivo(s) com mudança.")
